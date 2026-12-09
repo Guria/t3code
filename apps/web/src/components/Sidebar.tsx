@@ -284,7 +284,7 @@ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import { ThreadTagChip, clearSidebarTagFilter, useSidebarTagFilter } from "./sidebar/ThreadTags";
-import { openThreadTagsDialog } from "./ThreadTagsDialog";
+import { openThreadTagsDialog, useSetThreadTag } from "./ThreadTagsDialog";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1566,6 +1566,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const setThreadTag = useSetThreadTag();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -3524,7 +3525,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
-                canTag: true,
+                tags: {
+                  known: [
+                    ...new Set(allThreads.flatMap((candidate) => candidate.tags ?? [])),
+                  ].toSorted((a, b) => a.localeCompare(b)),
+                  own: thread.tags ?? [],
+                },
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,
@@ -3583,6 +3589,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   messages,
                 );
           if (preset) attemptSnooze(threadRef, preset);
+          return;
+        }
+        if (clicked.value.startsWith("tag:")) {
+          const tag = clicked.value.slice("tag:".length);
+          void setThreadTag(thread, tag, !(thread.tags ?? []).includes(tag));
           return;
         }
         switch (clicked.value) {
