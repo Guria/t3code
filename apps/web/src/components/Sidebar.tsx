@@ -273,6 +273,8 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+import { ThreadTagChip, clearSidebarTagFilter, useSidebarTagFilter } from "./sidebar/ThreadTags";
+import { openThreadTagsDialog } from "./ThreadTagsDialog";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1170,7 +1172,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
   });
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const sidebarTag = useSidebarTagFilter((state) => state.tag);
+  const shells = useQuietThreadShells(isSearchingThreads);
+  // A tag filter narrows every section the same way, so Working and Settled keep their meaning.
+  const threads =
+    sidebarTag === null ? shells : shells.filter((thread) => thread.tags?.includes(sidebarTag));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -3166,6 +3172,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                 ? { grouped: !!thread.group }
                 : {}),
+              canTag: true,
               branch: thread.branch ?? null,
               isPinned,
               isSettled,
@@ -3227,6 +3234,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "tags":
+            openThreadTagsDialog(thread);
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
@@ -3511,6 +3521,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              tagFilter={
+                sidebarTag === null ? null : (
+                  <ThreadTagChip
+                    tag={sidebarTag}
+                    className="mr-1"
+                    onClear={() => {
+                      clearSidebarTagFilter();
+                      scrollSidebarToTop(sidebarContentRef.current);
+                    }}
+                  />
+                )
+              }
               projectScope={
                 <SidebarProjectScopeMenu
                   scopeGroups={scopeGroups}

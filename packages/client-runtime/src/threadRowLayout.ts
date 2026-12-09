@@ -13,6 +13,7 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "terminals", label: msg("Running terminals") },
   { id: "pullRequest", label: msg("Pull request") },
   { id: "issues", label: msg("Linked issues") },
+  { id: "tags", label: msg("Tags") },
   // Stored as "agents" from before it was named; it is the provider running the thread.
   {
     id: "agents",
@@ -81,6 +82,7 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   middle: ["title"],
   bottom: [
     "environment:wide",
+    "tags",
     "spacer",
     "terminals",
     "subagents",
@@ -92,6 +94,10 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
 };
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
+
+// Added after layouts could be saved. A saved layout may keep an empty line for equal card heights,
+// and a new item there would grow every card, so these start hidden until placed in Settings.
+const HIDDEN_IN_SAVED_LAYOUTS = new Set<string>(["tags"]);
 
 function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   const [id, form] = stored.split(":");
@@ -108,7 +114,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "tags"],
   keep: ["middle", "bottom"],
 };
 
@@ -155,7 +161,8 @@ export function resolveSidebarRowLayout(
   for (const line of SIDEBAR_ROW_LINES) {
     for (const value of defaults[line]) {
       const token = parseToken(value);
-      if (token && token.id !== "spacer") place(line, token);
+      if (!token || token.id === "spacer") continue;
+      place(hasStored && HIDDEN_IN_SAVED_LAYOUTS.has(token.id) ? "hidden" : line, token);
     }
   }
   return layout;

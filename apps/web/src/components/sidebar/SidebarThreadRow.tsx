@@ -158,6 +158,7 @@ import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { ThreadTagChip, toggleSidebarTagFilter } from "./ThreadTags";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -1614,6 +1615,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return prBadge;
       case "issues":
         return issueBadge;
+      case "tags":
+        return thread.tags && thread.tags.length > 0 ? (
+          <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">
+            {thread.tags.map((tag) => (
+              <ThreadTagChip key={tag} tag={tag} onClick={() => toggleSidebarTagFilter(tag)} />
+            ))}
+          </span>
+        ) : null;
       case "agents":
         return (
           <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">

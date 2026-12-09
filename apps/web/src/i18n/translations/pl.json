@@ -25056,5 +25056,14 @@
       }
     ],
     ")"
-  ]
+  ],
+  "a9c744b211a180ea": "Tagi",
+  "e9adc06e012740ed": "Nie udało się zapisać tagu",
+  "3532f9d742578b92": "Nazwa tagu",
+  "2e4b3bd04932b653": "Dodaj tag",
+  "fc05d4fb26dd6f1a": "Tagi",
+  "d7bb666312ad1a69": "Dodaj tag",
+  "b0682a61894cc9c4": "Tagi…",
+  "17d59711ffe600e9": "Pokaż wszystkie tagi",
+  "d6a86add47595d51": ["Filtruj według tagu ", ["tag"]]
 }

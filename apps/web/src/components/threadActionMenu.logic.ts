@@ -23,6 +23,7 @@ export type ThreadActionMenuId =
   | GroupMenuId
   | "rename"
   | "regenerate-title"
+  | "tags"
   | "mark-unread"
   | "organize"
   | "hand-off"
@@ -112,6 +113,8 @@ export interface ThreadActionMenuState {
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
+  /** The surface can open the tags dialog. */
+  readonly canTag?: boolean;
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
@@ -480,6 +483,7 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
+      ...(state.canTag ? [{ id: "tags" as const, label: resolve(msg("Tags…")) }] : []),
       ...submenuOrSingle(
         {
           id: "organize",
@@ -601,6 +605,7 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
+    ...(state.canTag ? [{ id: "tags" as const, label: resolve(msg("Tags…")), icon: "hash" }] : []),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

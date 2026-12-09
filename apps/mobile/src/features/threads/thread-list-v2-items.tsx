@@ -2651,7 +2651,9 @@ export function threadRowItemNode(
       ) : null;
     case "spacer":
       return <View className="flex-1" />;
+    // Mobile does not show tags yet; the item stays hidden in its default layout.
     case "terminals":
+    case "tags":
       return null;
   }
 }

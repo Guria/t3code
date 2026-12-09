@@ -23517,5 +23517,14 @@
       }
     ],
     ")"
-  ]
+  ],
+  "a9c744b211a180ea": "Étiquettes",
+  "e9adc06e012740ed": "Impossible d'enregistrer l'étiquette",
+  "3532f9d742578b92": "Nom de l'étiquette",
+  "2e4b3bd04932b653": "Ajouter une étiquette",
+  "fc05d4fb26dd6f1a": "Étiquettes",
+  "d7bb666312ad1a69": "Ajouter l'étiquette",
+  "b0682a61894cc9c4": "Étiquettes…",
+  "17d59711ffe600e9": "Afficher toutes les étiquettes",
+  "d6a86add47595d51": ["Filtrer par l'étiquette ", ["tag"]]
 }

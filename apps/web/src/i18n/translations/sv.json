@@ -23251,5 +23251,14 @@
       }
     ],
     ")"
-  ]
+  ],
+  "a9c744b211a180ea": "Taggar",
+  "e9adc06e012740ed": "Det gick inte att spara taggen",
+  "3532f9d742578b92": "Taggnamn",
+  "2e4b3bd04932b653": "Lägg till en tagg",
+  "fc05d4fb26dd6f1a": "Taggar",
+  "d7bb666312ad1a69": "Lägg till tagg",
+  "b0682a61894cc9c4": "Taggar…",
+  "17d59711ffe600e9": "Visa alla taggar",
+  "d6a86add47595d51": ["Filtrera efter taggen ", ["tag"]]
 }

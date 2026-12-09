@@ -23480,5 +23480,14 @@
       }
     ],
     ")"
-  ]
+  ],
+  "a9c744b211a180ea": "Tags",
+  "e9adc06e012740ed": "Das Tag konnte nicht gespeichert werden",
+  "3532f9d742578b92": "Tag-Name",
+  "2e4b3bd04932b653": "Tag hinzufügen",
+  "fc05d4fb26dd6f1a": "Tags",
+  "d7bb666312ad1a69": "Tag hinzufügen",
+  "b0682a61894cc9c4": "Tags…",
+  "17d59711ffe600e9": "Alle Tags anzeigen",
+  "d6a86add47595d51": ["Nach Tag ", ["tag"], " filtern"]
 }
