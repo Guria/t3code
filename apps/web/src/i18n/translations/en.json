@@ -23119,5 +23119,6 @@
   "d7bb666312ad1a69": "Add tag",
   "b0682a61894cc9c4": "Tags…",
   "17d59711ffe600e9": "Show all tags",
-  "d6a86add47595d51": ["Filter by tag ", ["tag"]]
+  "d6a86add47595d51": ["Filter by tag ", ["tag"]],
+  "a04a0393e5cd872c": "New tag…"
 }

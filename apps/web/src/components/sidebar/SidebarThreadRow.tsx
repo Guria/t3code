@@ -1619,7 +1619,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return thread.tags && thread.tags.length > 0 ? (
           <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">
             {thread.tags.map((tag) => (
-              <ThreadTagChip key={tag} tag={tag} onClick={() => toggleSidebarTagFilter(tag)} />
+              <ThreadTagChip
+                key={tag}
+                tag={tag}
+                // A preview's sample tags are not the user's, so they filter nothing.
+                {...(props.preview ? {} : { onClick: () => toggleSidebarTagFilter(tag) })}
+              />
             ))}
           </span>
         ) : null;
