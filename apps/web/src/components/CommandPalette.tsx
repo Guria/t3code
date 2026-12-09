@@ -79,6 +79,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  LayersIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -2075,6 +2076,17 @@ function OpenCommandPaletteDialog(props: {
     icon: <GiftIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/wrapped" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:missy",
+    searchTerms: ["missy", "dotfiles", "slices", "layers", "mise", "envs"],
+    title: gt`Open missy`,
+    icon: <LayersIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/missy" });
     },
   });
 
