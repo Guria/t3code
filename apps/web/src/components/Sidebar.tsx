@@ -303,7 +303,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { ThreadTagChip, clearSidebarTagFilter, useSidebarTagFilter } from "./sidebar/ThreadTags";
-import { openThreadTagsDialog } from "./ThreadTagsDialog";
+import { openThreadTagsDialog, useSetThreadTag } from "./ThreadTagsDialog";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -1502,6 +1502,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const setThreadTag = useSetThreadTag();
   const logicalProjectKeys = new Map(
     projectGroups.flatMap((project) =>
       project.memberProjectRefs.map(
@@ -3164,7 +3165,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ),
               canTriage: threadTriagePermitted(threadRef.environmentId),
               ...(groups ? { grouped: !!thread.group, groups } : {}),
-              canTag: true,
+              tags: {
+                known: [...new Set(shells.flatMap((candidate) => candidate.tags ?? []))].toSorted(
+                  (a, b) => a.localeCompare(b),
+                ),
+                own: thread.tags ?? [],
+              },
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -3226,6 +3232,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   thread.environmentId,
                 );
           if (preset) attemptSnooze(threadRef, preset);
+          return;
+        }
+        if (clicked.value.startsWith("tag:")) {
+          const tag = clicked.value.slice("tag:".length);
+          void setThreadTag(thread, tag, !(thread.tags ?? []).includes(tag));
           return;
         }
         const joined = joinableGroups([thread])?.find((g) => clicked.value === `group:${g.id}`);

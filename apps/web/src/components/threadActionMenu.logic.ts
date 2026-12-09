@@ -24,7 +24,7 @@ export type ThreadActionMenuId =
   | GroupMenuId
   | "rename"
   | "regenerate-title"
-  | "tags"
+  | TagMenuId
   | "mark-unread"
   | "share-guest"
   | "move-workspace"
@@ -39,6 +39,8 @@ export type ThreadActionMenuId =
 
 /** `group` opens the dialog. `group:<id>` joins that group. `groups` is the submenu itself. */
 export type GroupMenuId = "groups" | "group" | `group:${string}` | "ungroup";
+/** "tags" opens the tags dialog; `tag:<name>` adds or removes one tag. */
+export type TagMenuId = "tags" | "tags-menu" | `tag:${string}`;
 
 export type DraftActionMenuId =
   | "copy"
@@ -112,8 +114,11 @@ export interface ThreadActionMenuState {
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
-  /** The surface can open the tags dialog. */
-  readonly canTag?: boolean;
+  /** Tags in use on any thread, and this thread's own. Absent where the surface cannot tag. */
+  readonly tags?: {
+    readonly known: ReadonlyArray<string>;
+    readonly own: ReadonlyArray<string>;
+  };
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
@@ -231,6 +236,31 @@ export function buildGroupMenuItems(
   ];
 }
 
+/** Lists the tags to toggle. With none in use yet, the entry opens the dialog for a new tag. */
+function buildTagMenuItems(
+  tags: { readonly known: ReadonlyArray<string>; readonly own: ReadonlyArray<string> },
+  resolve: MessageResolver = m,
+): ReadonlyArray<ContextMenuItem<TagMenuId>> {
+  if (tags.known.length === 0) {
+    return [{ id: "tags", label: resolve(msg("Tags…")), icon: "hash" }];
+  }
+  return [
+    {
+      id: "tags-menu",
+      label: resolve(msg("Tags")),
+      icon: "hash",
+      children: [
+        ...tags.known.map((tag) => ({
+          id: `tag:${tag}` as const,
+          label: tag,
+          checked: tags.own.includes(tag),
+        })),
+        { id: "tags", label: resolve(msg("New tag…")), separatorBefore: true },
+      ],
+    },
+  ];
+}
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
@@ -308,7 +338,7 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
-    ...(state.canTag ? [{ id: "tags" as const, label: resolve(msg("Tags…")), icon: "hash" }] : []),
+    ...(state.tags ? buildTagMenuItems(state.tags, resolve) : []),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

@@ -39,22 +39,12 @@ export function ThreadTagsDialogHost() {
   return thread ? <ThreadTagsDialog thread={thread} /> : null;
 }
 
-/** Adds and removes one thread's tags. Each change saves at once, so there is nothing to submit. */
-function ThreadTagsDialog({ thread }: { thread: Thread }) {
+/** Adds or removes one tag on one thread, and says so when the server refuses. */
+export function useSetThreadTag() {
   const gt = useGT();
   const m = useMessages();
-  const shells = useThreadShells();
-  const live = shells.find(
-    (candidate) => candidate.environmentId === thread.environmentId && candidate.id === thread.id,
-  );
-  const tags = live?.tags ?? [];
-  const known = [...new Set(shells.flatMap((candidate) => candidate.tags ?? []))].toSorted((a, b) =>
-    a.localeCompare(b),
-  );
-  const [name, setName] = useState("");
   const setTag = useOrchestrationCommand(threadEnvironment.setTag, { reportFailure: false });
-
-  const apply = async (tag: string, tagged: boolean) => {
+  return async (thread: Thread, tag: string, tagged: boolean) => {
     const result = await setTag({
       environmentId: thread.environmentId,
       input: { threadId: thread.id, tag, tagged },
@@ -69,6 +59,22 @@ function ThreadTagsDialog({ thread }: { thread: Thread }) {
       });
     }
   };
+}
+
+/** Adds and removes one thread's tags. Each change saves at once, so there is nothing to submit. */
+function ThreadTagsDialog({ thread }: { thread: Thread }) {
+  const gt = useGT();
+  const shells = useThreadShells();
+  const live = shells.find(
+    (candidate) => candidate.environmentId === thread.environmentId && candidate.id === thread.id,
+  );
+  const tags = live?.tags ?? [];
+  const known = [...new Set(shells.flatMap((candidate) => candidate.tags ?? []))].toSorted((a, b) =>
+    a.localeCompare(b),
+  );
+  const [name, setName] = useState("");
+  const setThreadTag = useSetThreadTag();
+  const apply = (tag: string, tagged: boolean) => setThreadTag(thread, tag, tagged);
 
   const typed = name.trim();
   const query = typed.toLowerCase();
