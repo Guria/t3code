@@ -23607,5 +23607,14 @@
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
   "d474542c17ada902": "Lägg till åsidosättning",
-  "8077d6efcae6cf94": "Läser in ärenden"
+  "8077d6efcae6cf94": "Läser in ärenden",
+  "a9c744b211a180ea": "Taggar",
+  "e9adc06e012740ed": "Det gick inte att spara taggen",
+  "3532f9d742578b92": "Taggnamn",
+  "2e4b3bd04932b653": "Lägg till en tagg",
+  "fc05d4fb26dd6f1a": "Taggar",
+  "d7bb666312ad1a69": "Lägg till tagg",
+  "b0682a61894cc9c4": "Taggar…",
+  "17d59711ffe600e9": "Visa alla taggar",
+  "d6a86add47595d51": ["Filtrera efter taggen ", ["tag"]]
 }

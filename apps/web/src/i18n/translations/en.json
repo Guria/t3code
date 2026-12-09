@@ -23466,5 +23466,14 @@
   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
   "1c62629150f90c20": "All of this owner's repositories",
   "d474542c17ada902": "Add override",
-  "8077d6efcae6cf94": "Loading issues"
+  "8077d6efcae6cf94": "Loading issues",
+  "a9c744b211a180ea": "Tags",
+  "e9adc06e012740ed": "The tag could not be saved",
+  "3532f9d742578b92": "Tag name",
+  "2e4b3bd04932b653": "Add a tag",
+  "fc05d4fb26dd6f1a": "Tags",
+  "d7bb666312ad1a69": "Add tag",
+  "b0682a61894cc9c4": "Tags…",
+  "17d59711ffe600e9": "Show all tags",
+  "d6a86add47595d51": ["Filter by tag ", ["tag"]]
 }
