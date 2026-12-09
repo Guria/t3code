@@ -461,7 +461,9 @@ export function renderThreadRowToken(
       );
     case "spacer":
       return <View layout={FLEX_GROW_LAYOUT} />;
+    // Mobile does not show tags yet; the item stays hidden in its default layout.
     case "terminals":
+    case "tags":
       return null;
   }
 }

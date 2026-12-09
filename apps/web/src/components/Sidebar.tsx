@@ -278,6 +278,8 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+import { ThreadTagChip, clearSidebarTagFilter, useSidebarTagFilter } from "./sidebar/ThreadTags";
+import { openThreadTagsDialog } from "./ThreadTagsDialog";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1236,11 +1238,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
+  const sidebarTag = useSidebarTagFilter((state) => state.tag);
   const allThreads = useQuietThreadShells(isSearchingThreads);
-  const threads =
+  const environmentThreads =
     excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+  // A tag filter narrows every section the same way, so Working and Settled keep their meaning.
+  const threads =
+    sidebarTag === null
+      ? environmentThreads
+      : environmentThreads.filter((thread) => thread.tags?.includes(sidebarTag));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -3439,6 +3447,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
+                canTag: true,
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,
@@ -3504,6 +3513,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "tags":
+            openThreadTagsDialog(thread);
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
@@ -3816,6 +3828,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           >
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
+              tagFilter={
+                sidebarTag === null ? null : (
+                  <ThreadTagChip
+                    tag={sidebarTag}
+                    className="mr-1"
+                    onClear={() => {
+                      clearSidebarTagFilter();
+                      scrollSidebarToTop(sidebarContentRef.current);
+                    }}
+                  />
+                )
+              }
               projectScope={
                 <SidebarProjectScopeMenu
                   triggerRef={projectScopeTriggerRef}

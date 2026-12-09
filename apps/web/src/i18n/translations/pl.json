@@ -13966,5 +13966,14 @@
   "bb1270b2126e33f3": ["W środowiskach: ", ["count"]],
   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
-  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."]
+  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
+  "a9c744b211a180ea": "Tagi",
+  "e9adc06e012740ed": "Nie udało się zapisać tagu",
+  "3532f9d742578b92": "Nazwa tagu",
+  "2e4b3bd04932b653": "Dodaj tag",
+  "fc05d4fb26dd6f1a": "Tagi",
+  "d7bb666312ad1a69": "Dodaj tag",
+  "b0682a61894cc9c4": "Tagi…",
+  "17d59711ffe600e9": "Pokaż wszystkie tagi",
+  "d6a86add47595d51": ["Filtruj według tagu ", ["tag"]]
 }

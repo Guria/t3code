@@ -13101,5 +13101,14 @@
   "bb1270b2126e33f3": ["Em ", ["count"], " ambientes"],
   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
-  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
+  "a9c744b211a180ea": "Tags",
+  "e9adc06e012740ed": "Não foi possível salvar a tag",
+  "3532f9d742578b92": "Nome da tag",
+  "2e4b3bd04932b653": "Adicionar uma tag",
+  "fc05d4fb26dd6f1a": "Tags",
+  "d7bb666312ad1a69": "Adicionar tag",
+  "b0682a61894cc9c4": "Tags…",
+  "17d59711ffe600e9": "Mostrar todas as tags",
+  "d6a86add47595d51": ["Filtrar pela tag ", ["tag"]]
 }
