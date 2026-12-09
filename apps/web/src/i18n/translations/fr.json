@@ -23282,5 +23282,14 @@
   "56a3cb02e961194c": "Aucun sous-agent pour le moment",
   "1108860eb12b1a2c": "Ouvrir proactivement les panneaux des sous-agents, des pull requests et des modifications",
   "5343a6d5a58c9fee": "Ouvre d’abord les sous-agents actifs et les pull requests associées. Sinon, ouvre Modifications pour des changements touchant au moins 3 fichiers ou 50 lignes.",
-  "03f05e395eb0ecad": "proactif ouvrir automatiquement sous-agents agents diff pull request pr panneau de droite agent fin"
+  "03f05e395eb0ecad": "proactif ouvrir automatiquement sous-agents agents diff pull request pr panneau de droite agent fin",
+  "a9c744b211a180ea": "Étiquettes",
+  "e9adc06e012740ed": "Impossible d'enregistrer l'étiquette",
+  "3532f9d742578b92": "Nom de l'étiquette",
+  "2e4b3bd04932b653": "Ajouter une étiquette",
+  "fc05d4fb26dd6f1a": "Étiquettes",
+  "d7bb666312ad1a69": "Ajouter l'étiquette",
+  "b0682a61894cc9c4": "Étiquettes…",
+  "17d59711ffe600e9": "Afficher toutes les étiquettes",
+  "d6a86add47595d51": ["Filtrer par l'étiquette ", ["tag"]]
 }

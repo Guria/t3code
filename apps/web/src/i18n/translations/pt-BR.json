@@ -23183,5 +23183,14 @@
   "56a3cb02e961194c": "Nenhum subagente ainda",
   "1108860eb12b1a2c": "Abrir os painéis de subagentes, pull requests e alterações proativamente",
   "5343a6d5a58c9fee": "Abre primeiro os subagentes ativos e os pull requests vinculados. Caso contrário, abre Alterações para edições em pelo menos 3 arquivos ou 50 linhas.",
-  "03f05e395eb0ecad": "proativo abrir automaticamente subagentes agentes diff pull request pr painel direito agente conclusão"
+  "03f05e395eb0ecad": "proativo abrir automaticamente subagentes agentes diff pull request pr painel direito agente conclusão",
+  "a9c744b211a180ea": "Tags",
+  "e9adc06e012740ed": "Não foi possível salvar a tag",
+  "3532f9d742578b92": "Nome da tag",
+  "2e4b3bd04932b653": "Adicionar uma tag",
+  "fc05d4fb26dd6f1a": "Tags",
+  "d7bb666312ad1a69": "Adicionar tag",
+  "b0682a61894cc9c4": "Tags…",
+  "17d59711ffe600e9": "Mostrar todas as tags",
+  "d6a86add47595d51": ["Filtrar pela tag ", ["tag"]]
 }

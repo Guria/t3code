@@ -302,6 +302,8 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { ThreadTagChip, clearSidebarTagFilter, useSidebarTagFilter } from "./sidebar/ThreadTags";
+import { openThreadTagsDialog } from "./ThreadTagsDialog";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -1233,7 +1235,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const sidebarTag = useSidebarTagFilter((state) => state.tag);
+  const shells = useQuietThreadShells(isSearchingThreads);
+  // A tag filter narrows every section the same way, so Working and Settled keep their meaning.
+  const threads =
+    sidebarTag === null ? shells : shells.filter((thread) => thread.tags?.includes(sidebarTag));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -3158,6 +3164,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ),
               canTriage: threadTriagePermitted(threadRef.environmentId),
               ...(groups ? { grouped: !!thread.group, groups } : {}),
+              canTag: true,
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -3232,6 +3239,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "tags":
+            openThreadTagsDialog(thread);
             return;
           case "filter-by-project":
             if (threadProjectGroup) {
@@ -3572,6 +3582,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              tagFilter={
+                sidebarTag === null ? null : (
+                  <ThreadTagChip
+                    tag={sidebarTag}
+                    className="mr-1"
+                    onClear={() => {
+                      clearSidebarTagFilter();
+                      scrollSidebarToTop(sidebarContentRef.current);
+                    }}
+                  />
+                )
+              }
               projectScope={
                 <Combobox
                   items={projectScopeItems}
