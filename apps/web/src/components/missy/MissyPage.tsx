@@ -1,7 +1,8 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { LayersIcon, RefreshCwIcon } from "lucide-react";
+import { LayersIcon, MessageSquarePlusIcon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { isElectron } from "~/env";
@@ -14,6 +15,7 @@ import {
 } from "../../state/environments";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
+import { useEnvironmentScopeDenied } from "../../state/session";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -34,9 +36,12 @@ import {
   type MissyState,
   parseMissyState,
   sliceKey,
+  sliceLayerPath,
   sliceRoot,
   sliceStatus,
+  sliceThreadPrompt,
 } from "./missyState";
+import { useStartMissyThread } from "./useStartMissyThread";
 
 export interface MissySearch {
   readonly env?: string | undefined;
@@ -396,7 +401,14 @@ function SliceDetail(props: {
   readonly onOpenFile: (file: string | null) => void;
 }) {
   const { slice } = props;
+  const gt = useGT();
   const root = sliceRoot(props.state, slice);
+  const layerPath = sliceLayerPath(props.state, slice);
+  const thread = useStartMissyThread();
+  const threadDenied = useEnvironmentScopeDenied(
+    props.environmentId,
+    AuthOrchestrationOperateScope,
+  );
   const status = sliceStatus(props.state, slice);
   const entries = useEnvironmentQuery(
     root === null
@@ -422,8 +434,8 @@ function SliceDetail(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <section className="flex flex-col gap-3 border-b p-4 text-sm">
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5">
+      <section className="flex items-start gap-3 border-b p-4 text-sm">
+        <dl className="grid min-w-0 flex-1 grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5">
           <dt className="text-muted-foreground">
             <T>Status</T>
           </dt>
@@ -495,6 +507,26 @@ function SliceDetail(props: {
             {root ?? <T context="a folder path missy did not record">unknown</T>}
           </dd>
         </dl>
+        {layerPath === null || threadDenied ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={thread.pending}
+            title={gt`Open a new thread in the ${{ layer: slice.layer }} layer with this slice as context`}
+            onClick={() =>
+              void thread.start({
+                environmentId: props.environmentId,
+                workspaceRoot: layerPath,
+                prompt: sliceThreadPrompt(props.state, slice, file),
+              })
+            }
+          >
+            <MessageSquarePlusIcon />
+            <T context="button, opens a new chat thread about the selected missy slice">
+              Start thread
+            </T>
+          </Button>
+        )}
       </section>
       <div className="flex min-h-0 flex-1">
         <nav className="w-64 shrink-0 overflow-y-auto border-r p-2">
