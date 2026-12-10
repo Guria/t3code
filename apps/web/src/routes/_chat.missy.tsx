@@ -11,6 +11,7 @@ export const Route = createFileRoute("/_chat/missy")({
     slice: text(raw.slice),
     file: text(raw.file),
     ...(raw.all === true || raw.all === "true" ? { all: true } : {}),
+    ...(raw.tools === true || raw.tools === "true" ? { tools: true } : {}),
   }),
   component: MissyPage,
 });
