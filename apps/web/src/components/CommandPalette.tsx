@@ -74,6 +74,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   LayersIcon,
+  PackageIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -2079,6 +2080,17 @@ function OpenCommandPaletteDialog(props: {
     icon: <LayersIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/missy" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:missy-tools",
+    searchTerms: ["missy", "mise", "tools", "packages", "upgrade", "outdated", "brew"],
+    title: gt`Missy: tools and upgrades`,
+    icon: <PackageIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/missy", search: { tools: true } });
     },
   });
 
