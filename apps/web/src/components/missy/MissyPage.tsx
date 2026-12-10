@@ -1,7 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { LayersIcon, RefreshCwIcon } from "lucide-react";
+import { LayersIcon, PackageIcon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { isElectron } from "~/env";
@@ -37,6 +37,7 @@ import {
   sliceRoot,
   sliceStatus,
 } from "./missyState";
+import { MissyTools } from "./MissyTools";
 
 export interface MissySearch {
   readonly env?: string | undefined;
@@ -45,6 +46,8 @@ export interface MissySearch {
   /** A path inside the slice folder. */
   readonly file?: string | undefined;
   readonly all?: boolean;
+  /** Shows installed tools and packages instead of a slice. */
+  readonly tools?: boolean;
 }
 
 export function MissyPage() {
@@ -82,7 +85,10 @@ export function MissyPage() {
     stateFile.data === null || stateFile.data.exists === false
       ? null
       : parseMissyState(stateFile.data.contents);
-  const selected = state?.slices.find((slice) => sliceKey(slice) === search.slice) ?? null;
+  const showTools = search.tools === true;
+  const selected = showTools
+    ? null
+    : (state?.slices.find((slice) => sliceKey(slice) === search.slice) ?? null);
   const machine =
     connected.find((environment) => environment.environmentId === environmentId)?.label ?? "";
 
@@ -94,8 +100,8 @@ export function MissyPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b">
           <WorkspaceBreadcrumb ariaLabel={gt`Missy breadcrumb`} className="flex-1">
-            <WorkspaceBreadcrumbItem current={selected === null}>
-              {selected === null ? (
+            <WorkspaceBreadcrumbItem current={selected === null && !showTools}>
+              {selected === null && !showTools ? (
                 <h1 className="truncate">
                   <T context="the missy dotfiles manager">Missy</T>
                 </h1>
@@ -111,6 +117,20 @@ export function MissyPage() {
                 </button>
               )}
             </WorkspaceBreadcrumbItem>
+            {showTools ? (
+              <>
+                <WorkspaceBreadcrumbSeparator>
+                  <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
+                </WorkspaceBreadcrumbSeparator>
+                <WorkspaceBreadcrumbItem current>
+                  <h1 className="min-w-0">
+                    <WorkspaceBreadcrumbText>
+                      <T>Tools and packages</T>
+                    </WorkspaceBreadcrumbText>
+                  </h1>
+                </WorkspaceBreadcrumbItem>
+              </>
+            ) : null}
             {selected === null ? null : (
               <>
                 <WorkspaceBreadcrumbSeparator>
@@ -130,7 +150,8 @@ export function MissyPage() {
             <Select
               value={environmentId}
               onValueChange={(value) => {
-                if (value !== null) go({ env: value, ...all });
+                if (value !== null)
+                  go({ env: value, ...all, ...(showTools ? { tools: true } : {}) });
               }}
             >
               <SelectTrigger
@@ -199,6 +220,20 @@ export function MissyPage() {
           <div className="flex min-h-0 flex-1">
             <aside className="flex w-80 shrink-0 flex-col overflow-y-auto border-r">
               <MissySummary state={state} />
+              <div className="border-b p-2">
+                <button
+                  type="button"
+                  aria-current={showTools ? "true" : undefined}
+                  onClick={() => go({ ...env, ...all, tools: true })}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    showTools && "bg-accent",
+                  )}
+                >
+                  <PackageIcon className="size-4 text-muted-foreground" />
+                  <T>Tools and packages</T>
+                </button>
+              </div>
               <SliceList
                 state={state}
                 showAll={search.all === true}
@@ -207,6 +242,7 @@ export function MissyPage() {
                   go({
                     ...env,
                     ...(search.slice === undefined ? {} : { slice: search.slice }),
+                    ...(showTools ? { tools: true } : {}),
                     ...(next ? { all: true } : {}),
                   })
                 }
@@ -214,7 +250,9 @@ export function MissyPage() {
               />
             </aside>
             <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-              {selected === null ? (
+              {showTools ? (
+                <MissyTools key={environmentId} environmentId={environmentId} />
+              ) : selected === null ? (
                 <MissyEmpty
                   title={gt`Pick a slice`}
                   description={gt`Its gate, runtime files and contents show here.`}
