@@ -42,8 +42,8 @@ export function sliceKey(slice: Pick<MissySlice, "layer" | "folder">): string {
 }
 
 export function sliceRoot(state: MissyState, slice: MissySlice): string | null {
-  const layer = state.layers.find((candidate) => candidate.name === slice.layer);
-  return layer === undefined ? null : `${layer.path}/dotfiles/${slice.folder}`;
+  const layerPath = sliceLayerPath(state, slice);
+  return layerPath === null ? null : `${layerPath}/dotfiles/${slice.folder}`;
 }
 
 export type SliceStatus =
@@ -59,4 +59,23 @@ export function sliceStatus(state: MissyState, slice: MissySlice): SliceStatus {
     return { kind: "gate-off", gate: slice.gate };
   }
   return { kind: "not-selected" };
+}
+
+export function sliceLayerPath(state: MissyState, slice: MissySlice): string | null {
+  return state.layers.find((layer) => layer.name === slice.layer)?.path ?? null;
+}
+
+/** Composer text that hands a slice, and the file open in it, to an agent as context. */
+export function sliceThreadPrompt(state: MissyState, slice: MissySlice, file: string | null) {
+  const root = sliceRoot(state, slice);
+  const status = sliceStatus(state, slice);
+  const lines = [
+    `Missy slice \`${sliceKey(slice)}\` (layer \`${slice.layer}\`, slice \`${slice.slice}\`).`,
+    root === null ? null : `Source: ${root}`,
+    file === null || root === null ? null : `File: ${root}/${file}`,
+    slice.target === null ? null : `Runtime copy: ${slice.target}`,
+    `Gate: ${slice.gate ?? "none"}; status on this machine: ${status.kind}.`,
+    slice.loaded.length === 0 ? null : `Loaded mise configs: ${slice.loaded.join(", ")}`,
+  ];
+  return `${lines.filter((line) => line !== null).join("\n")}\n\n`;
 }
