@@ -10,6 +10,7 @@
     "build": "vp build",
     "i18n:generate": "gt generate",
     "preview": "vp preview",
+    "typecheck": "effect-tsgo vp check --no-fmt --no-lint",
     "test": "vp test run --passWithNoTests --project unit --project browser",
     "i18n:translate": "gt translate"
   },
