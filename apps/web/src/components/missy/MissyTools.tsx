@@ -1,10 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { AuthTerminalOperateScope, type EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT, Var } from "gt-react";
-import { ArrowUpCircleIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  ArrowUpCircleIcon,
+  ExternalLinkIcon,
+  RefreshCwIcon,
+  TerminalSquareIcon,
+} from "lucide-react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -14,7 +20,6 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
-import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { Badge } from "../ui/badge";
@@ -29,13 +34,19 @@ import {
   upgradePackagesCommand,
   upgradeToolsCommand,
 } from "./missyInventory";
-
-const MISSY_TERMINAL_THREAD_ID = ThreadId.make("missy-dashboard");
+import { MISSY_TERMINAL_THREAD_ID, type MissyRun, useMissyRun } from "./missyRun";
 
 export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
   const { environmentId } = props;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const [command, setCommand] = useState<string | null>(null);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const openTerminal = useAtomCommand(terminalEnvironment.open, { reportFailure: false });
+  const writeTerminal = useAtomCommand(terminalEnvironment.write, { reportFailure: false });
+  const closeTerminal = useAtomCommand(terminalEnvironment.close, { reportFailure: false });
+  const { sessions, run, setStored } = useMissyRun(environmentId);
+  const [launching, setLaunching] = useState(false);
+  const [launchFailed, setLaunchFailed] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const inventoryFile = useEnvironmentQuery(
     projectEnvironment.readFile({
       environmentId,
@@ -46,9 +57,48 @@ export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
     inventoryFile.data === null || inventoryFile.data.exists === false
       ? null
       : parseMissyInventory(inventoryFile.data.contents);
-  const busy = command !== null || !canOperateTerminal;
-  const run = (next: string) => {
-    if (readEnvironmentScope(environmentId, AuthTerminalOperateScope)) setCommand(next);
+  const running = launching || run?.status === "running";
+  const busy = running || !canOperateTerminal || config === null;
+  const finishedRun = run !== null && run.status !== "running" ? run.terminalId : null;
+  const refreshInventory = useEffectEvent(inventoryFile.refresh);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the run may end while this view is closed, so the inventory reloads whenever it shows a finished run
+  useEffect(() => {
+    if (finishedRun !== null) refreshInventory();
+  }, [finishedRun]);
+
+  const close = async (terminalId: string) => {
+    if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) return;
+    await closeTerminal({
+      environmentId,
+      input: { threadId: MISSY_TERMINAL_THREAD_ID, terminalId, deleteHistory: true },
+    });
+  };
+
+  // The shell exits with the command, so the server keeps its output and exit code after it ends.
+  const start = async (command: string) => {
+    if (busy || config === null) return;
+    if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) return;
+    setLaunching(true);
+    setLaunchFailed(false);
+    setHidden(false);
+    for (const session of sessions) await close(session.target.terminalId);
+    const terminalId = `missy-${randomUUID()}`;
+    setStored({ terminalId, command });
+    const input = { threadId: MISSY_TERMINAL_THREAD_ID, terminalId };
+    const opened = await openTerminal({ environmentId, input: { ...input, cwd: config.cwd } });
+    const wrote =
+      opened._tag === "Success"
+        ? await writeTerminal({ environmentId, input: { ...input, data: `${command}; exit\r` } })
+        : opened;
+    setLaunching(false);
+    if (wrote._tag !== "Success") setLaunchFailed(true);
+  };
+
+  const stop = async () => {
+    if (run !== null) await close(run.terminalId);
+    setStored(null);
+    setLaunchFailed(false);
   };
 
   return (
@@ -68,11 +118,17 @@ export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
               </T>
             </span>
           )}
+          {hidden && (run !== null || launchFailed) ? (
+            <Button size="sm" variant="ghost" onClick={() => setHidden(false)}>
+              <TerminalSquareIcon />
+              {running ? <T>Show the running command</T> : <T>Show the last command</T>}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="outline"
             disabled={busy}
-            onClick={() => run(inventoryCommand())}
+            onClick={() => void start(inventoryCommand())}
           >
             <RefreshCwIcon />
             <T>Check for upgrades</T>
@@ -100,16 +156,17 @@ export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
             <T>The inventory has an unknown format. Update missy on this machine.</T>
           </p>
         ) : (
-          <InventoryView inventory={inventory} busy={busy} onRun={run} />
+          <InventoryView inventory={inventory} busy={busy} onRun={(next) => void start(next)} />
         )}
       </div>
-      {command === null ? null : (
+      {hidden || (run === null && !launching && !launchFailed) ? null : (
         <MissyCommandTerminal
-          key={command}
           environmentId={environmentId}
-          command={command}
-          onFinished={inventoryFile.refresh}
-          onClose={() => setCommand(null)}
+          run={run}
+          launching={launching}
+          launchFailed={launchFailed}
+          onHide={() => setHidden(true)}
+          onStop={() => void stop()}
         />
       )}
     </div>
@@ -306,14 +363,16 @@ function InventoryView(props: {
   );
 }
 
-/** Opens a PTY in the server's home, runs one command in it, and closes it on unmount. */
+/** Shows the dashboard's command terminal. The terminal lives on the server, so it keeps running when this unmounts. */
 function MissyCommandTerminal(props: {
   readonly environmentId: EnvironmentId;
-  readonly command: string;
-  readonly onFinished: () => void;
-  readonly onClose: () => void;
+  readonly run: MissyRun | null;
+  readonly launching: boolean;
+  readonly launchFailed: boolean;
+  readonly onHide: () => void;
+  readonly onStop: () => void;
 }) {
-  const { environmentId, command } = props;
+  const { environmentId, run } = props;
   const gt = useGT();
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const [advancedTypography] = useLocalStorage(
@@ -321,69 +380,15 @@ function MissyCommandTerminal(props: {
     false,
     Schema.Boolean,
   );
-  const openTerminal = useAtomCommand(terminalEnvironment.open, { reportFailure: false });
-  const writeTerminal = useAtomCommand(terminalEnvironment.write, { reportFailure: false });
-  const closeTerminal = useAtomCommand(terminalEnvironment.close, { reportFailure: false });
-  const [terminalId] = useState(() => `missy-${randomUUID()}`);
-  const [state, setState] = useState<"preparing" | "ready" | "failed">("preparing");
-  const queueRef = useRef(Promise.resolve());
-  const generationRef = useRef(0);
-  const running = useThreadRunningTerminalIds({
-    environmentId,
-    threadId: MISSY_TERMINAL_THREAD_ID,
-  }).includes(terminalId);
-  const startedRef = useRef(false);
-  const handleFinished = useEffectEvent(props.onFinished);
-  const cwd = config?.cwd ?? null;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the shell stays open after the command, so its subprocess ending is the only signal to reload the inventory
-  useEffect(() => {
-    if (running) {
-      startedRef.current = true;
-    } else if (startedRef.current) {
-      startedRef.current = false;
-      handleFinished();
-    }
-  }, [running]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the PTY, runs the command in it, and closes it on cleanup
-  useEffect(() => {
-    if (cwd === null) return;
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    const current = () => generationRef.current === generation;
-    queueRef.current = queueRef.current.then(async () => {
-      if (!current()) return;
-      const input = { threadId: MISSY_TERMINAL_THREAD_ID, terminalId };
-      const opened = await openTerminal({ environmentId, input: { ...input, cwd } });
-      if (!current()) return;
-      if (opened._tag !== "Success") {
-        setState("failed");
-        return;
-      }
-      const wrote = await writeTerminal({
-        environmentId,
-        input: { ...input, data: `${command}\r` },
-      });
-      if (current()) setState(wrote._tag === "Success" ? "ready" : "failed");
-    });
-    return () => {
-      if (current()) generationRef.current += 1;
-      queueRef.current = queueRef.current.then(async () => {
-        if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) return;
-        await closeTerminal({
-          environmentId,
-          input: { threadId: MISSY_TERMINAL_THREAD_ID, terminalId, deleteHistory: true },
-        });
-      });
-    };
-  }, [closeTerminal, command, cwd, environmentId, openTerminal, terminalId, writeTerminal]);
+  const running = props.launching || run?.status === "running";
 
   return (
     <section data-thread-terminal-drawer className="flex h-72 shrink-0 flex-col border-t">
       <div className="flex items-center gap-2 border-b px-3 py-1.5">
-        <code className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">{command}</code>
-        {state === "failed" ? (
+        <code className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
+          {run?.command ?? gt`Command started from another window`}
+        </code>
+        {props.launchFailed ? (
           <span className="text-2xs text-destructive-foreground">
             <T>Could not start the command.</T>
           </span>
@@ -391,21 +396,35 @@ function MissyCommandTerminal(props: {
           <span className="text-2xs text-muted-foreground" role="status">
             <T>Running…</T>
           </span>
+        ) : run?.exitCode === 0 ? (
+          <span className="text-2xs text-muted-foreground" role="status">
+            <T>Finished</T>
+          </span>
+        ) : run?.exitCode != null ? (
+          <span className="text-2xs text-destructive-foreground" role="status">
+            <T>
+              Failed with exit code <Var>{run.exitCode}</Var>
+            </T>
+          </span>
         ) : null}
-        <Button size="xs" variant="ghost-muted" onClick={props.onClose}>
-          <T>Close</T>
+        <Button size="xs" variant="ghost-muted" onClick={props.onHide}>
+          <T>Hide</T>
+        </Button>
+        <Button size="xs" variant="ghost-muted" disabled={props.launching} onClick={props.onStop}>
+          {running ? <T>Stop</T> : <T>Close</T>}
         </Button>
       </div>
       <div className="min-h-0 flex-1">
-        {state === "ready" && config !== null ? (
+        {run !== null && config !== null ? (
           <TerminalViewport
+            key={run.terminalId}
             threadRef={scopeThreadRef(environmentId, MISSY_TERMINAL_THREAD_ID)}
             threadId={MISSY_TERMINAL_THREAD_ID}
-            terminalId={terminalId}
+            terminalId={run.terminalId}
             terminalLabel={gt`missy`}
             cwd={config.cwd}
             advancedTypography={advancedTypography}
-            onSessionExited={props.onClose}
+            onSessionExited={noop}
             autoFocus
             visible
             keybindings={config.keybindings}
@@ -415,3 +434,5 @@ function MissyCommandTerminal(props: {
     </section>
   );
 }
+
+const noop = () => {};
