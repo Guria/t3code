@@ -1,7 +1,13 @@
 import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { LayersIcon, MessageSquarePlusIcon, PackageIcon, RefreshCwIcon } from "lucide-react";
+import {
+  LayersIcon,
+  LoaderIcon,
+  MessageSquarePlusIcon,
+  PackageIcon,
+  RefreshCwIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { isElectron } from "~/env";
@@ -40,6 +46,7 @@ import {
   sliceStatus,
   sliceThreadPrompt,
 } from "./missyState";
+import { useMissyRunActive } from "./missyRun";
 import { MissyTools } from "./MissyTools";
 import { useStartMissyThread } from "./useStartMissyThread";
 
@@ -90,6 +97,7 @@ export function MissyPage() {
       ? null
       : parseMissyState(stateFile.data.contents);
   const showTools = search.tools === true;
+  const toolsRunning = useMissyRunActive(environmentId);
   const selected = showTools
     ? null
     : (state?.slices.find((slice) => sliceKey(slice) === search.slice) ?? null);
@@ -235,7 +243,15 @@ export function MissyPage() {
                   )}
                 >
                   <PackageIcon className="size-4 text-muted-foreground" />
-                  <T>Tools and packages</T>
+                  <span className="flex-1">
+                    <T>Tools and packages</T>
+                  </span>
+                  {toolsRunning ? (
+                    <LoaderIcon
+                      className="size-3.5 animate-spin text-muted-foreground"
+                      aria-label={gt`A command is running`}
+                    />
+                  ) : null}
                 </button>
               </div>
               <SliceList
