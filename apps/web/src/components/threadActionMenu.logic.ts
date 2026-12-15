@@ -286,7 +286,7 @@ function withShortcutDetails(
 /** Lists the tags to toggle. With none in use yet, the entry opens the dialog for a new tag. */
 function buildTagMenuItems(
   tags: { readonly known: ReadonlyArray<string>; readonly own: ReadonlyArray<string> },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<TagMenuId>> {
   if (tags.known.length === 0) {
     return [{ id: "tags", label: resolve(msg("Tags…")), icon: "hash" }];
