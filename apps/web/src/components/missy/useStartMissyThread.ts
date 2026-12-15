@@ -6,12 +6,11 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { reportProjectFailure } from "~/hooks/useProjectGroupUpdate";
-import { m } from "~/i18n/messages";
 import { newProjectId } from "~/lib/utils";
 import { readProjects, waitForProject } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
@@ -24,6 +23,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
  * with `prompt` in the composer.
  */
 export function useStartMissyThread() {
+  const m = useMessages();
   const newThread = useNewThreadHandler();
   const createProject = useAtomCommand(projectEnvironment.create, { reportFailure: false });
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
@@ -41,7 +41,7 @@ export function useStartMissyThread() {
         void updateProject({
           environmentId,
           input: { projectId: existing.id, archived: false },
-        }).then((result) => reportProjectFailure(m(msg("Failed to unarchive project")), result));
+        }).then((result) => reportProjectFailure(m(msg("Failed to unarchive project")), result, m));
       }
       return scopeProjectRef(environmentId, existing.id);
     }
