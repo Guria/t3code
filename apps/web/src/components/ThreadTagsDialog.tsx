@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -6,8 +7,7 @@ import { CheckIcon, TagIcon } from "lucide-react";
 import { useState } from "react";
 import { create } from "zustand";
 
-import { useThreadShells } from "../state/entities";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { ThreadTagChip } from "./sidebar/ThreadTags";
 import { Button } from "./ui/button";
@@ -64,7 +64,7 @@ export function useSetThreadTag() {
 /** Adds and removes one thread's tags. Each change saves at once, so there is nothing to submit. */
 function ThreadTagsDialog({ thread }: { thread: Thread }) {
   const gt = useGT();
-  const shells = useThreadShells();
+  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
   const live = shells.find(
     (candidate) => candidate.environmentId === thread.environmentId && candidate.id === thread.id,
   );
