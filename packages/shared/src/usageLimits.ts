@@ -808,7 +808,13 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
               : account.driver === "codex" && window.kind === "weekly"),
         )
       : undefined;
-  if (!spentWeekly) return { account, window: reported, refillPercent: reported.usedPercent };
+  if (!spentWeekly) {
+    return {
+      account,
+      window: withoutStalePaceClock(reported, account.limits.checkedAt, now),
+      refillPercent: reported.usedPercent,
+    };
+  }
 
   const weeklyReset = resetMillis(spentWeekly);
   const sessionReset = resetMillis(reported);
@@ -1031,8 +1037,30 @@ export function elapsedShare(window: ServerProviderUsageWindow, now: number): nu
   const resetsAt = resetMillis(window);
   if (resetsAt === null || window.windowDurationMins === undefined) return null;
   const length = window.windowDurationMins * MINUTE;
-  if (length <= 0) return null;
-  return Math.max(0, Math.min(1, (length - (resetsAt - now)) / length));
+  const left = resetsAt - now;
+  // An ended or impossibly long window has no pace. The 1% slack absorbs clock skew at its start.
+  if (left <= 0 || left > length * 1.01) return null;
+  return Math.max(0, (length - left) / length);
+}
+
+/** Providers refresh every 5 minutes, so an older reading missed at least one refresh. */
+const FRESH_READING_MS = 10 * MINUTE;
+
+/**
+ * A failed probe keeps the last windows. Once the clock moved further than the pace tolerance
+ * since that reading, its spend says nothing about pace, so the window loses its pace clock.
+ */
+export function withoutStalePaceClock(
+  window: ServerProviderUsageWindow,
+  checkedAt: string,
+  now: number,
+): ServerProviderUsageWindow {
+  const elapsed = elapsedShare(window, now);
+  if (elapsed === null || window.windowDurationMins === undefined) return window;
+  const allowed = (window.windowDurationMins * MINUTE * paceTolerance(elapsed)) / 100;
+  return now - Date.parse(checkedAt) <= Math.max(FRESH_READING_MS, allowed)
+    ? window
+    : { ...window, windowDurationMins: undefined };
 }
 
 // The remaining view places even pace at time remaining.
@@ -1051,11 +1079,55 @@ export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPac
   return elapsed === null ? null : paceOfShares(window.usedPercent, elapsed);
 }
 
+// Five points is noise mid-window but the whole remaining budget near a reset, so the tolerance
+// narrows with the time left. It stops at one point because providers often report whole percents.
+function paceTolerance(elapsed: number): number {
+  return Math.max(1, Math.min(5, ((1 - elapsed) * 100) / 2));
+}
+
 function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
   const gap = usedPercent - elapsed * 100;
-  if (gap > 5) return "ahead";
-  if (gap < -5) return "under";
+  const tolerance = paceTolerance(elapsed);
+  if (gap > tolerance) return "ahead";
+  if (gap < -tolerance) return "under";
   return "on";
+}
+
+export interface UsageForecast {
+  /** How long the rest lasts at the average spend since the window opened. */
+  readonly runtimeMs: number;
+  readonly untilResetMs: number;
+  readonly outcome: "spare" | "short" | "even";
+  /** Spend that uses the rest exactly by the reset, in percent of the allowance per hour. */
+  readonly evenPercentPerHour: number;
+}
+
+/** Null when the window has no pace, or too little time or spend passed for a usable average. */
+export function usageForecast(
+  reported: ServerProviderUsageWindow,
+  checkedAt: string,
+  now: number,
+): UsageForecast | null {
+  const window = withoutStalePaceClock(reported, checkedAt, now);
+  const resetsAt = resetMillis(window);
+  // The spend was true when it was read, so average it over the time until then.
+  const readAt = Math.min(now, Date.parse(checkedAt));
+  const elapsed = elapsedShare(window, readAt);
+  if (resetsAt === null || window.windowDurationMins === undefined || elapsed === null) return null;
+  const used = window.usedPercent;
+  if (elapsed < 0.05 || used < 5 || used >= 100 || resetsAt <= now) return null;
+  const elapsedMs = elapsed * window.windowDurationMins * MINUTE;
+  const untilResetMs = resetsAt - now;
+  const runtimeMs = Math.max(0, ((100 - used) / used) * elapsedMs - (now - readAt));
+  const gap = runtimeMs - untilResetMs;
+  // Whole-percent readings cannot support a closer call than a tenth of the time left.
+  const even = Math.abs(gap) < Math.max(MINUTE, untilResetMs * 0.1);
+  return {
+    runtimeMs,
+    untilResetMs,
+    outcome: even ? "even" : gap > 0 ? "spare" : "short",
+    evenPercentPerHour: (100 - used) / (untilResetMs / (60 * MINUTE)),
+  };
 }
 
 /** One redeemable reset as clients offer it; `input` already names the chosen credit. */

@@ -5,15 +5,18 @@ import {
   collectLimitPools,
   displayLimitWindows,
   type LimitAccount,
+  type LimitPace,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
   paceRemainingPercent,
   remainingPercent,
+  type UsageForecast,
+  usageForecast,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
-import { T, Var, useGT, useMessages, plural, part } from "gt-react";
+import { msg, T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
@@ -36,6 +39,7 @@ import {
   resolveProviderInstanceInitials,
   sortProviderInstanceEntries,
 } from "../../providerInstances";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -53,6 +57,7 @@ import {
   formatResetsIn,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
+import type { MessageResolver as M } from "../../i18n/messages";
 
 export function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");
@@ -180,6 +185,8 @@ function SegmentPopover({
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
+  const forecast = usageForecast(window, account.limits.checkedAt, now);
+  const locale = useFormattingLocale();
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
     account.environments.length > 0
@@ -253,6 +260,15 @@ function SegmentPopover({
           </Row>
         ) : null}
       </dl>
+      {forecast ? (
+        <p className="border-t border-border/60 pt-2.5 text-muted-foreground">
+          {gt`To use it all by the reset, spend about ${{
+            rate: forecast.evenPercentPerHour.toLocaleString(locale, {
+              maximumSignificantDigits: 2,
+            }),
+          }}% of this allowance per hour.`}
+        </p>
+      ) : null}
       {choices.length > 0 && redeem ? (
         <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-muted-foreground">
           {choices.map((choice) => (
@@ -353,25 +369,37 @@ function PoolSegment({
   readonly now: number;
   readonly index: number;
   readonly showAccountName: boolean;
+  readonly forecast: UsageForecast | null;
 }) {
   return account.redeem ? (
     <RedeemableSegment account={account} redeemAt={account.redeem} {...props} />
   ) : (
-    <SegmentTriggers account={account} redeem={null} {...props} />
+    <WindowTrigger account={account} redeem={null} {...props} />
+  );
+}
+
+function WindowTrigger({
+  forecast,
+  ...props
+}: Parameters<typeof SegmentTriggers>[0] & { readonly forecast: UsageForecast | null }) {
+  return forecast ? (
+    <ForecastTrigger forecast={forecast} {...props} />
+  ) : (
+    <SegmentTriggers {...props} />
   );
 }
 
 function RedeemableSegment({
   redeemAt,
   ...props
-}: Omit<Parameters<typeof SegmentTriggers>[0], "redeem"> & {
+}: Omit<Parameters<typeof WindowTrigger>[0], "redeem"> & {
   readonly redeemAt: NonNullable<LimitAccount["redeem"]>;
 }) {
   const redeem = useResetCredit(redeemAt.environmentId);
   const gt = useGT();
   return (
     <>
-      <SegmentTriggers redeem={redeem} {...props} />
+      <WindowTrigger redeem={redeem} {...props} />
       <ResetCreditDialog
         open={redeem.confirming}
         onOpenChange={redeem.setConfirming}
@@ -569,6 +597,123 @@ function SegmentTriggers({
   );
 }
 
+const FORECAST_TONE: Record<
+  UsageForecast["outcome"],
+  { readonly text: string; readonly bar: string }
+> = {
+  spare: { text: "text-success-foreground", bar: "bg-success" },
+  short: { text: "text-warning-foreground", bar: "bg-warning" },
+  even: { text: "text-foreground", bar: "bg-foreground/60" },
+};
+
+function forecastHeadline(forecast: UsageForecast, gt: ReturnType<typeof useGT>, m: M): string {
+  if (forecast.outcome === "even") return gt`On pace to use it all`;
+  const minutes = Math.round(Math.abs(forecast.runtimeMs - forecast.untilResetMs) / 60_000);
+  const spare = forecast.outcome === "spare";
+  if (minutes < 60) {
+    return spare ? gt`~${{ minutes }} min to spare` : gt`~${{ minutes }} min short`;
+  }
+  const duration = formatDuration(minutes * 60_000, m);
+  return spare ? gt`~${{ duration }} to spare` : gt`~${{ duration }} short`;
+}
+
+const FORECAST_BASIS: Record<LimitPoolWindow["kind"], string> = {
+  session: msg("Estimate based on average use since the session reset."),
+  weekly: msg("Estimate based on average use since the weekly reset."),
+  monthly: msg("Estimate based on average use since the monthly reset."),
+  other: msg("Estimate based on average use since the last reset."),
+};
+
+/** Both bars share one time scale, so the longer one fills the width and the guide marks the reset. */
+function ForecastTrigger({
+  account,
+  window,
+  reset,
+  redeem,
+  forecast,
+}: SegmentPayload & { readonly forecast: UsageForecast }) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const popover = use(SegmentPopoverContext) ?? undefined;
+  const gt = useGT();
+  const m = useMessages();
+  const { runtimeMs, untilResetMs, outcome } = forecast;
+  const scale = Math.max(runtimeMs, untilResetMs);
+  const resetAt = `${(untilResetMs / scale) * 100}%`;
+  const runtime = formatDuration(runtimeMs, m);
+  const untilReset = formatDuration(untilResetMs, m);
+  const credits = account.limits.resetCredits?.availableCount ?? 0;
+  const creditsLabel = credits
+    ? gt`${plural(
+        { count: credits },
+        {
+          one: part`${{ count: credits }} reset credit banked`,
+          other: part`${{ count: credits }} reset credits banked`,
+        },
+      )}`
+    : null;
+  const displayed = usageLimitDisplayPercent(remainingPercent(window), showUsed);
+  const summary = [
+    showUsed
+      ? gt`${{ label: window.label }}: ${{ used: displayed }}% used`
+      : gt`${{ label: window.label }}: ${{ left: displayed }}% left`,
+    forecastHeadline(forecast, gt, m),
+    `${gt`Will last`} ${runtime}`,
+    `${gt`Until reset`} ${untilReset}`,
+    creditsLabel,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <PopoverTrigger
+        handle={popover}
+        payload={{ account, window, reset, redeem }}
+        openOnHover
+        render={
+          <button
+            type="button"
+            aria-label={summary}
+            className="grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-md py-1.5 text-start text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+      >
+        <span className="col-start-1 row-start-1 text-foreground">{gt`Will last`}</span>
+        <span
+          className={cn("col-start-2 row-start-1 h-3 rounded-sm", FORECAST_TONE[outcome].bar)}
+          style={{ width: `${(runtimeMs / scale) * 100}%` }}
+        />
+        <span className="col-start-3 row-start-1 text-end font-medium text-foreground">
+          {runtime}
+        </span>
+        <span className="col-start-1 row-start-2 text-muted-foreground">{gt`Until reset`}</span>
+        <span
+          className="col-start-2 row-start-2 h-3 rounded-sm bg-muted-foreground/40"
+          style={{ width: resetAt }}
+        />
+        <span className="col-start-3 row-start-2 text-end text-muted-foreground">{untilReset}</span>
+        <span className="pointer-events-none relative col-start-2 row-span-2 row-start-1 -my-1 self-stretch">
+          <span
+            className="absolute inset-y-0 -translate-x-1/2 border-l border-dashed border-foreground/70"
+            style={{ left: resetAt }}
+          />
+        </span>
+      </PopoverTrigger>
+      <span className="flex items-center gap-2 text-2xs text-muted-foreground">
+        {m(FORECAST_BASIS[window.kind])}
+        {credits ? (
+          <span
+            aria-hidden
+            className="ms-auto inline-flex items-center gap-0.5 font-semibold text-foreground tabular-nums"
+          >
+            <TicketIcon className="size-3" aria-hidden />
+            {credits}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
 function LegendRow({
   payload,
   color,
@@ -641,7 +786,9 @@ function PoolBar({
   pool,
   color,
   now,
+  forecast,
 }: {
+  readonly forecast: UsageForecast | null;
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
@@ -666,6 +813,7 @@ function PoolBar({
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
+              forecast={forecast}
             />
           ) : pool.kind === "monthly" && member.account.limits.zeroSpendCap ? (
             <div
@@ -686,6 +834,41 @@ function PoolBar({
   );
 }
 
+const PACE_SIGNAL: Record<LimitPace, string> = {
+  ahead: msg("Ahead of pace to use it all"),
+  on: msg("On pace to use it all"),
+  under: msg("Under pace to use it all"),
+};
+
+/** Reads the bar's pace mark out loud: the verdict, then the clock share to compare with the quota. */
+function PaceSignal({
+  pool,
+  showUsed,
+}: {
+  readonly pool: LimitPoolWindow;
+  readonly showUsed: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const timeLeft = pool.paceRemainingPercent;
+  if (pool.pace === null || timeLeft === null || pool.remainingPercent === 0) return null;
+  // Right after a reset, almost no spend still counts as on pace, so that verdict is empty.
+  const verdict = pool.pace === "on" && timeLeft >= 95 ? null : m(PACE_SIGNAL[pool.pace]);
+  // Accounts reset at different times, so a pool has no single clock to show.
+  const clock =
+    pool.columns.length > 1
+      ? null
+      : showUsed
+        ? gt`${{ elapsed: timeLeft === 0 ? ">99" : usageLimitDisplayPercent(timeLeft, true) }}% of the window elapsed`
+        : gt`${{ timeLeft: timeLeft === 0 ? "<1" : timeLeft }}% of the window left`;
+  return (
+    <span className="flex flex-col text-xs text-muted-foreground tabular-nums">
+      {verdict ? <span className="font-medium text-foreground">{verdict}</span> : null}
+      {clock ? <span>{clock}</span> : null}
+    </span>
+  );
+}
+
 function PoolWindowCard({
   pool,
   color,
@@ -701,9 +884,18 @@ function PoolWindowCard({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const m = useMessages();
+  const gt = useGT();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+  // Accounts in a pool reset at different times, so only a lone account has one clock to forecast.
+  const only = pool.columns.length === 1 ? pool.members[0] : undefined;
+  const forecast = only ? usageForecast(only.window, only.account.limits.checkedAt, now) : null;
   return (
-    <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <div
+      className={cn(
+        "grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4",
+        forecast ? "grid-cols-[minmax(0,1fr)_auto]" : "md:grid-cols-[11rem_minmax(0,1fr)]",
+      )}
+    >
       <div className="flex flex-col gap-1">
         {label !== null ? (
           <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
@@ -720,9 +912,10 @@ function PoolWindowCard({
                 <T context="remaining usage percentage">left</T>
               )}
             </span>
-            {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
+            {pool.pace && !forecast ? <PaceIcon pace={pool.pace} /> : null}
           </span>
         </span>
+        {forecast ? null : <PaceSignal pool={pool} showUsed={showUsed} />}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
@@ -734,9 +927,25 @@ function PoolWindowCard({
           </span>
         ) : null}
       </div>
-      <PoolBar pool={pool} color={color} now={now} />
+      {forecast ? (
+        <span
+          className={cn(
+            "self-start text-end text-lg font-semibold tabular-nums",
+            FORECAST_TONE[forecast.outcome].text,
+          )}
+        >
+          {forecastHeadline(forecast, gt, m)}
+        </span>
+      ) : null}
+      <div className={cn("min-w-0", forecast && "col-span-2")}>
+        <PoolBar pool={pool} color={color} now={now} forecast={forecast} />
+      </div>
       {description ? (
-        <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
+        <p
+          className={cn("text-xs text-muted-foreground", forecast ? "col-span-2" : "md:col-span-2")}
+        >
+          {description}
+        </p>
       ) : null}
     </div>
   );

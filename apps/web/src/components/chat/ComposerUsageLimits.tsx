@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { withoutStalePaceClock } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { GaugeIcon } from "lucide-react";
@@ -162,7 +163,9 @@ function UsageLimitsBannerBody({
                   compact
                   driver={account.driver}
                   accentColor={account.accentColor}
-                  windows={account.limits.windows}
+                  windows={account.limits.windows.map((window) =>
+                    withoutStalePaceClock(window, account.limits.checkedAt, now),
+                  )}
                   now={now}
                 />
               )}

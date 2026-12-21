@@ -15,6 +15,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
+  withoutStalePaceClock,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
@@ -113,7 +114,11 @@ export function ThreadDetailsUsage({
   const limits = resolved?.kind === "instance" ? resolved.limits : undefined;
   const notice = limits && limitsNotice(limits, m);
   const windows =
-    resolved?.kind === "pool" ? resolved.windows : notice ? [] : (limits?.windows ?? []);
+    resolved?.kind === "pool"
+      ? resolved.windows
+      : notice || !limits
+        ? []
+        : limits.windows.map((window) => withoutStalePaceClock(window, limits.checkedAt, now));
   const rows = [
     ...windows.map((window) => ({
       key: `${window.kind}:${window.id}`,

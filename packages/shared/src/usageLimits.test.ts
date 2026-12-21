@@ -3,6 +3,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -19,12 +20,15 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  usageForecast,
   usageLimitDisplayPercent,
+  withoutStalePaceClock,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
+const isoAt = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
 
 const window = {
   id: "five_hour",
@@ -243,6 +247,57 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+  });
+  it("judges pace against the little time left near a reset", () => {
+    const weekly = (usedPercent: number, minutesLeft: number) => ({
+      ...window,
+      usedPercent,
+      windowDurationMins: 10_080,
+      resetsAt: isoAt(now + minutesLeft * 60_000),
+    });
+    // Both read "2% left" with 1.6% of the week left, too close to call either way.
+    expect(paceOf(weekly(98, 158), now)).toBe("on");
+    expect(paceOf(weekly(98.5, 158), now)).toBe("on");
+    expect(paceOf(weekly(96, 60), now)).toBe("under");
+    expect(paceOf(weekly(99, 504), now)).toBe("ahead");
+  });
+  it("forecasts how long the rest lasts at the average spend since the reset", () => {
+    const forecast = (usedPercent: number, minutesLeft = 158, readMinutesAgo = 0) => {
+      const result = usageForecast(
+        {
+          ...window,
+          usedPercent,
+          windowDurationMins: 10_080,
+          resetsAt: isoAt(now + minutesLeft * 60_000),
+        },
+        isoAt(now - readMinutesAgo * 60_000),
+        now,
+      );
+      return result && [result.outcome, Math.round(result.runtimeMs / 60_000)];
+    };
+    expect(forecast(98)).toEqual(["spare", 202]);
+    expect(forecast(98.5)).toEqual(["even", 151]);
+    expect(forecast(99)).toEqual(["short", 100]);
+    // Spend read ten minutes ago has been running down since.
+    expect(forecast(98, 158, 10)).toEqual(["spare", 192]);
+    // Nothing spent, all spent, just reset, ended, or read too long ago.
+    expect(forecast(0)).toBeNull();
+    expect(forecast(100)).toBeNull();
+    expect(forecast(6, 10_000)).toBeNull();
+    expect(forecast(98, 0)).toBeNull();
+    expect(forecast(50, 5_000, 720)).toBeNull();
+  });
+  it("gives no pace for an ended, impossible or stale window", () => {
+    const resetsIn = (minutes: number) => ({
+      ...window,
+      resetsAt: isoAt(now + minutes * 60_000),
+    });
+    const readAgo = (minutes: number) => isoAt(now - minutes * 60_000);
+    expect(paceOf(resetsIn(0), now)).toBeNull();
+    expect(paceOf(resetsIn(400), now)).toBeNull();
+    expect(paceRemainingPercent(resetsIn(301), now)).toBe(100);
+    expect(paceOf(withoutStalePaceClock(window, readAgo(5), now), now)).toBe("under");
+    expect(paceOf(withoutStalePaceClock(window, readAgo(60), now), now)).toBeNull();
   });
 });
 
@@ -833,6 +888,7 @@ describe("pools", () => {
   });
 
   it("pools windows by id across accounts and orders resets by when they land", () => {
+    const checkedAt = "2026-09-03T11:55:00.000Z";
     const input = new Map([
       [
         EnvironmentId.make("env-a"),
