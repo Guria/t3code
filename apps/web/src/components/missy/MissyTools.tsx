@@ -31,6 +31,7 @@ import {
   type MissyInventory,
   parseMissyInventory,
   planLineKind,
+  updateMissyCommand,
   upgradePackagesCommand,
   upgradeToolsCommand,
 } from "./missyInventory";
@@ -42,6 +43,7 @@ export function MissyTools(props: {
   readonly state: MissyState;
 }) {
   const { environmentId } = props;
+  const gt = useGT();
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const openTerminal = useAtomCommand(terminalEnvironment.open, { reportFailure: false });
@@ -61,7 +63,7 @@ export function MissyTools(props: {
     inventoryFile.data === null || inventoryFile.data.exists === false
       ? null
       : parseMissyInventory(inventoryFile.data.contents);
-  const running = launching || run?.status === "running";
+  const running = launching || sessions.some((session) => session.state.status === "running");
   const busy = running || !canOperateTerminal || config === null;
   const finishedRun = run !== null && run.status !== "running" ? run.terminalId : null;
   const refreshInventory = useEffectEvent(inventoryFile.refresh);
@@ -128,6 +130,16 @@ export function MissyTools(props: {
               {running ? <T>Show the running command</T> : <T>Show the last command</T>}
             </Button>
           ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            title={gt`Update Missy and apply its layers on this machine`}
+            onClick={() => void start(updateMissyCommand())}
+          >
+            <ArrowUpCircleIcon />
+            <T>Update Missy</T>
+          </Button>
           <Button
             size="sm"
             variant="outline"

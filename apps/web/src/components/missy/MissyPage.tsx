@@ -8,7 +8,7 @@ import {
   PackageIcon,
   RefreshCwIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent } from "react";
 
 import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
@@ -47,7 +47,7 @@ import {
   sliceStatus,
   sliceThreadPrompt,
 } from "./missyState";
-import { useMissyRunActive } from "./missyRun";
+import { useMissyRunStatus } from "./missyRun";
 import { MissyTools } from "./MissyTools";
 import { useStartMissyThread } from "./useStartMissyThread";
 
@@ -98,7 +98,12 @@ export function MissyPage() {
       ? null
       : parseMissyState(stateFile.data.contents);
   const showTools = search.tools === true;
-  const toolsRunning = useMissyRunActive(environmentId);
+  const { running: toolsRunning, finished } = useMissyRunStatus(environmentId);
+  const refreshState = useEffectEvent(stateFile.refresh);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a command can apply layers on the server even after the tools view closes
+  useEffect(() => {
+    if (finished !== null) refreshState();
+  }, [finished]);
   const selected = showTools
     ? null
     : (state?.slices.find((slice) => sliceKey(slice) === search.slice) ?? null);
