@@ -41,6 +41,7 @@ import {
   type MissySlice,
   type MissyState,
   parseMissyState,
+  sliceFile,
   sliceKey,
   sliceLayerPath,
   sliceRoot,
@@ -272,7 +273,7 @@ export function MissyPage() {
             </aside>
             <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
               {showTools ? (
-                <MissyTools key={environmentId} environmentId={environmentId} />
+                <MissyTools key={environmentId} environmentId={environmentId} state={state} />
               ) : selected === null ? (
                 <MissyEmpty
                   title={gt`Pick a slice`}
@@ -476,7 +477,7 @@ function SliceDetail(props: {
     .filter((entry) => entry.kind === "file")
     .map((entry) => entry.path)
     .toSorted();
-  const file = props.file ?? (files.includes("README.md") ? "README.md" : null);
+  const file = sliceFile(slice, files, props.file);
   const contents = useEnvironmentQuery(
     root === null || file === null
       ? null
@@ -565,7 +566,7 @@ function SliceDetail(props: {
           <Button
             size="sm"
             variant="outline"
-            disabled={thread.pending}
+            disabled={thread.pending || entries.isPending}
             title={gt`Open a new thread in the ${{ layer: slice.layer }} layer with this slice as context`}
             onClick={() =>
               void thread.start({
