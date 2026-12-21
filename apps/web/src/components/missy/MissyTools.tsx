@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { Link } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { T, useGT, Var } from "gt-react";
 import {
@@ -35,8 +36,12 @@ import {
   upgradeToolsCommand,
 } from "./missyInventory";
 import { MISSY_TERMINAL_THREAD_ID, type MissyRun, useMissyRun } from "./missyRun";
+import { configPath, loadedConfigs, type MissyState } from "./missyState";
 
-export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
+export function MissyTools(props: {
+  readonly environmentId: EnvironmentId;
+  readonly state: MissyState;
+}) {
   const { environmentId } = props;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
@@ -156,7 +161,13 @@ export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
             <T>The inventory has an unknown format. Update missy on this machine.</T>
           </p>
         ) : (
-          <InventoryView inventory={inventory} busy={busy} onRun={(next) => void start(next)} />
+          <InventoryView
+            environmentId={environmentId}
+            state={props.state}
+            inventory={inventory}
+            busy={busy}
+            onRun={(next) => void start(next)}
+          />
         )}
       </div>
       {hidden || (run === null && !launching && !launchFailed) ? null : (
@@ -174,11 +185,14 @@ export function MissyTools(props: { readonly environmentId: EnvironmentId }) {
 }
 
 function InventoryView(props: {
+  readonly environmentId: EnvironmentId;
+  readonly state: MissyState;
   readonly inventory: MissyInventory;
   readonly busy: boolean;
   readonly onRun: (command: string) => void;
 }) {
   const { inventory, busy, onRun } = props;
+  const configs = loadedConfigs(props.state);
   const outdated = (inventory.tools ?? []).filter((tool) => tool.latest !== null);
   const tools = [...outdated, ...(inventory.tools ?? []).filter((tool) => tool.latest === null)];
   const plan = (inventory.package_plan ?? []).filter((line) => planLineKind(line) !== "current");
@@ -261,9 +275,11 @@ function InventoryView(props: {
                   </span>
                 </TableCell>
                 <TableCell>
-                  <span className="font-mono text-xs break-all text-muted-foreground">
-                    {tool.source?.replace(/^.*\/conf\.d\//, "")}
-                  </span>
+                  <ToolConfig
+                    environmentId={props.environmentId}
+                    configs={configs}
+                    source={tool.source}
+                  />
                 </TableCell>
                 <TableCell>
                   {tool.latest === null ? null : (
@@ -436,3 +452,33 @@ function MissyCommandTerminal(props: {
 }
 
 const noop = () => {};
+
+function ToolConfig(props: {
+  readonly environmentId: EnvironmentId;
+  readonly configs: ReturnType<typeof loadedConfigs>;
+  readonly source: string | null;
+}) {
+  if (props.source === null) return null;
+  const config = props.configs.get(configPath(props.source));
+  const label = props.source.replace(/^.*\/conf\.d\//, "");
+  return (
+    <span className="font-mono text-xs break-all text-muted-foreground">
+      {config ? (
+        <Link
+          from="/missy"
+          to="/missy"
+          search={(prev) => ({
+            env: props.environmentId,
+            ...config,
+            ...(prev.all ? { all: true } : {}),
+          })}
+          className="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current"
+        >
+          {label}
+        </Link>
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
