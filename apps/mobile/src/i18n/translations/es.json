@@ -4289,6 +4289,16 @@
   "27c857ea3a48247a": ["La acción de control de versiones '", ["action"], "' terminó sin un resultado final."],
   "958ec4f90d68fdc9": "Falló la acción de control de versiones.",
   "826ca2fdfddfd546": ["Ejecutando ", ["hook"], "..."],
+  "b8b6b453a2c5e043": [
+    "El payload es demasiado largo. El límite es de ",
+    ["limit"],
+    " caracteres."
+  ],
+  "11ebe6030d79aa66": "No se pueden iniciar ejecuciones desde aquí en un servidor Windows.",
+  "45fb2db8e9803040": "El comando t3 no puede acceder a un servidor de desarrollo.",
+  "5237087cacc85cb5": "El servidor no respondió a tiempo.",
+  "9da63e9f569c4b05": "Es posible que la ejecución se haya iniciado: búscala en la lista antes de volver a intentarlo.",
+  "7534fa78e9106542": "El comando t3 terminó sin dar una respuesta.",
   "73ae933280f91012": "Sincronizando hilos...",
   "4b1d10bc052bf149": "Cargando hilos...",
   "b657e8b493467eb8": ["Reconectando con ", ["environment"]],

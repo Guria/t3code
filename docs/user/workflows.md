@@ -48,6 +48,10 @@ Choose a `quiet` period longer than the expected wait. With `quiet: "20 minutes"
 
 Without `quiet`, the workflow asks for a missing result as soon as the turn ends. Without `returns`, the step ignores `quiet` and returns the agent's last message when the first turn completes. If the agent sends no text, T3 Code supplies `Child task completed without an assistant result.` on the workflow server or an empty string in a linked environment.
 
+## Start a run by hand
+
+Select **Start** on the Workflows page and pick a workflow. One with a schedule starts at once. For any other, enter the payload its definition asks for, as JSON. The run opens when it starts, also when the workflow then skips it. This needs terminal access and a macOS or Linux server.
+
 ## CLI commands
 
 ```sh
