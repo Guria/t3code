@@ -32,8 +32,10 @@ export function useMissyRun(environmentId: EnvironmentId) {
     stored === null
       ? undefined
       : sessions?.find((session) => session.target.terminalId === stored.terminalId);
-  const command = own === undefined || stored === null ? null : stored.command;
   const session =
+    (own?.state.status === "running"
+      ? own
+      : sessions?.find((session) => session.state.status === "running")) ??
     own ??
     sessions?.toSorted((left, right) =>
       (right.state.updatedAt ?? "").localeCompare(left.state.updatedAt ?? ""),
@@ -43,15 +45,18 @@ export function useMissyRun(environmentId: EnvironmentId) {
       ? null
       : {
           terminalId: session.target.terminalId,
-          command,
+          command: stored?.terminalId === session.target.terminalId ? stored.command : null,
           status: session.state.status,
           exitCode: session.state.summary?.exitCode ?? null,
         };
   return { sessions: sessions ?? [], run, setStored };
 }
 
-/** True while a dashboard command runs on the environment, wherever it was started. */
-export function useMissyRunActive(environmentId: EnvironmentId | null): boolean {
+export function useMissyRunStatus(environmentId: EnvironmentId | null) {
   const sessions = useKnownTerminalSessions({ environmentId, threadId: MISSY_TERMINAL_THREAD_ID });
-  return sessions?.some((session) => session.state.status === "running") ?? false;
+  return {
+    running: sessions?.some((session) => session.state.status === "running") ?? false,
+    finished:
+      sessions?.find((session) => session.state.status === "exited")?.target.terminalId ?? null,
+  };
 }

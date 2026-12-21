@@ -54,6 +54,8 @@ export const inventoryCommand = (step?: string) =>
 export const upgradeToolsCommand = (names: ReadonlyArray<string>) =>
   inventoryCommand(["mise upgrade", ...names.map(quote)].join(" "));
 
+export const updateMissyCommand = () => inventoryCommand("mise run missy:update");
+
 export const upgradePackagesCommand = () => inventoryCommand("mise bootstrap packages upgrade");
 
 /** What one line of `mise bootstrap packages upgrade --dry-run` means. */
