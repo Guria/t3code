@@ -48,6 +48,7 @@ const setup = Effect.fnUntraced(function* (options: {
   const opened: Array<TerminalOpenInput> = [];
   const written: Array<TerminalWriteInput> = [];
   const closed: Array<TerminalCloseInput> = [];
+  const typed = yield* Deferred.make<void>();
   const session = {
     initialConfig: Effect.succeed({
       environment: { platform: { os: "darwin", arch: "arm64" } },
@@ -57,7 +58,9 @@ const setup = Effect.fnUntraced(function* (options: {
       [WS_METHODS.terminalOpen]: (input: TerminalOpenInput) =>
         Effect.sync(() => void opened.push(input)),
       [WS_METHODS.terminalWrite]: (input: TerminalWriteInput) =>
-        Effect.sync(() => void written.push(input)),
+        Effect.sync(() => void written.push(input)).pipe(
+          Effect.andThen(Deferred.succeed(typed, undefined)),
+        ),
       [WS_METHODS.terminalClose]: (input: TerminalCloseInput) =>
         Effect.sync(() => void closed.push(input)),
       [WS_METHODS.terminalObserve]: (target: { threadId: string; terminalId: string }) => {
@@ -67,11 +70,19 @@ const setup = Effect.fnUntraced(function* (options: {
           type: "output",
           data,
         });
-        return Stream.fromEffect(options.ready ?? Effect.void).pipe(
-          Stream.drain,
+        // As `sh` does when input reaches it before its prompt.
+        if (written.length > 0) {
+          return Stream.make({ ...target, type: "exited", exitCode: 0, exitSignal: null } as const);
+        }
+        return Stream.make(output("$ ")).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(typed).pipe(Effect.andThen(options.ready ?? Effect.void)),
+            ).pipe(Stream.drain),
+          ),
           Stream.concat(
             Stream.make(
-              output(`${written.at(-1)?.data}\r\nsh-3.2$ \u001b[?2004l\r${mark}\r\n`),
+              output(`printf '%s' "$T3_START_MARK"\r\n\u001b[?2004l\r${mark}\r\n`),
               output(options.print.slice(0, 12)),
               output(`${options.print.slice(12)}\r\n${mark}\r\nexit\r\n`),
               { ...target, type: "exited", exitCode: 0, exitSignal: null } as const,
@@ -114,7 +125,7 @@ const setup = Effect.fnUntraced(function* (options: {
 
 const RUN = '{"run":{"runId":"run-1","status":"running"},"steps":[]}';
 
-effectIt.effect("starts the run without letting the shell parse a name or payload", () =>
+effectIt.effect("starts the run once the shell prompts, without it parsing a name or payload", () =>
   Effect.gen(function* () {
     const server = yield* setup({ print: RUN });
     const workflow = `it's "$(touch /tmp/x)"; exit`;

@@ -151,6 +151,7 @@ const startWorkflowRun = Effect.fn("workflows.start")(function* (input: Workflow
       env: {
         // The one shell every such host has, whatever the user's own shell can parse.
         T3CODE_TERMINAL_SHELL: "/bin/sh",
+        PS1: "$ ",
         T3_START_HOME: home,
         T3_START_WORKFLOW: input.workflow,
         T3_START_INPUT: input.input,
@@ -158,9 +159,16 @@ const startWorkflowRun = Effect.fn("workflows.start")(function* (input: Workflow
         T3_START_MARK: input.key,
       },
     });
-    yield* request(WS_METHODS.terminalWrite, { ...terminal, data: START_COMMAND });
+    let sent = false;
     return yield* subscribe(WS_METHODS.terminalObserve, terminal).pipe(
       Stream.scan((): TerminalRun => ({ output: "", ended: false }), followTerminal),
+      // Input that reaches `sh` while it still sets up its terminal can make it exit at once, so
+      // the command waits for the prompt.
+      Stream.tap((state) => {
+        if (sent || state.ended || state.output === "") return Effect.void;
+        sent = true;
+        return request(WS_METHODS.terminalWrite, { ...terminal, data: START_COMMAND });
+      }),
       Stream.filter((state) => state.ended),
       Stream.runHead,
     );
