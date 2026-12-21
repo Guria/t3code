@@ -42,6 +42,10 @@ export default workflow(
 
 Give `T3.agent` a `returns` schema and ask the agent to call `t3_submit_output` when the result arrives. Otherwise the first turn's last message ends the step. Set `quiet` longer than the expected wait to avoid early reminders. Include waiting and corrections in `timeout`.
 
+## Start a run by hand
+
+Select **Start** on the Workflows page and pick a workflow. One with a schedule starts at once. For any other, enter the payload its definition asks for, as JSON. The run opens when it starts, also when the workflow then skips it. This needs terminal access and a macOS or Linux server.
+
 ## CLI commands
 
 ```sh

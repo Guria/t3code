@@ -36,6 +36,7 @@ import {
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { WorkflowsEmpty } from "./WorkflowsEmpty";
 import { WorkflowInbox } from "./WorkflowInbox";
+import { WorkflowStartMenu } from "./WorkflowStartMenu";
 import {
   activeWorkflowPaneTab,
   toggleWorkflowPaneTab,
@@ -354,6 +355,13 @@ export function WorkflowsPage() {
                   <T context="every workflow run">All runs</T>
                 </Toggle>
               </ToggleGroup>
+            )}
+            {environmentId === null || editing ? null : (
+              <WorkflowStartMenu
+                key={environmentId}
+                environmentId={environmentId}
+                onOpenRun={(runId) => go({ env: environmentId, run: runId })}
+              />
             )}
             {environmentId === null || editing ? null : (
               <Button
