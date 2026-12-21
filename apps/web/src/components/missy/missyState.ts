@@ -79,3 +79,28 @@ export function sliceThreadPrompt(state: MissyState, slice: MissySlice, file: st
   ];
   return `${lines.filter((line) => line !== null).join("\n")}\n\n`;
 }
+
+// Inventory paths are absolute on the selected server. Missy records targets relative to its home.
+export function configPath(path: string) {
+  return path.replace(/^.*\/\.config\/mise\/conf\.d\//, "~/.config/mise/conf.d/");
+}
+
+export function loadedConfigs(state: MissyState) {
+  const configs = new Map<string, { slice: string; file: string } | null>();
+  for (const slice of state.slices) {
+    if (slice.group === null || slice.target === null) continue;
+    for (const file of slice.loaded) {
+      const path = configPath(`${slice.target}/${file}`);
+      configs.set(path, configs.has(path) ? null : { slice: sliceKey(slice), file });
+    }
+  }
+  return configs;
+}
+
+export function sliceFile(slice: MissySlice, files: readonly string[], requested: string | null) {
+  if (requested === null) return files.includes("README.md") ? "README.md" : null;
+  if (files.includes(requested) || !slice.loaded.includes(requested)) return requested;
+  // A loaded config can be the rendered output of a template in the layer.
+  const template = `${requested}.tera`;
+  return files.includes(template) ? template : null;
+}
