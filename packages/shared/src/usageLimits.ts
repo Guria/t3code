@@ -1089,6 +1089,8 @@ export type UsageForecast =
       readonly outcome: "spare" | "short" | "unclear";
       readonly spanMs: number;
       readonly spentPercent: number;
+      /** What the reset discards at this spend; zero when the allowance runs out first. */
+      readonly unusedPercent: number;
       /** Spend that uses the rest exactly by the reset, in percent of the allowance per hour. */
       readonly evenPercentPerHour: number;
     };
@@ -1141,6 +1143,7 @@ export function usageForecast(
     outcome,
     spanMs,
     spentPercent,
+    unusedPercent: Math.max(0, left - (spentPercent / spanMs) * (current.resetsAt - current.at)),
     evenPercentPerHour: left / (untilResetMs / (60 * MINUTE)),
   };
 }
