@@ -1103,6 +1103,8 @@ export type UsageReadings = Readonly<Record<string, readonly UsageReading[]>>;
 
 const RECENT_USE_MS = 120 * MINUTE;
 const MIN_RECENT_USE_MS = 30 * MINUTE;
+/** Two hours of work say nothing about days with nights in them; the pace comparison covers those. */
+const FORECAST_HORIZON_MS = 24 * 60 * MINUTE;
 /** Slack past two hours, so one missed refresh does not leave the span without a start. */
 const KEEP_READINGS_MS = 150 * MINUTE;
 const READING_INTERVAL_MS = 4 * MINUTE;
@@ -1173,7 +1175,7 @@ export type UsageForecast =
       readonly evenPercentPerHour: number;
     };
 
-/** Null when the window has no running clock, is spent, or was read too long ago. */
+/** Null when the window has no running clock, resets too far ahead, is spent, or was read too long ago. */
 export function usageForecast(
   account: Pick<LimitAccount, "key" | "limits">,
   reported: ServerProviderUsageWindow,
@@ -1187,7 +1189,8 @@ export function usageForecast(
     current === null ||
     window.windowDurationMins === undefined ||
     elapsedShare(window, now) === null ||
-    current.usedPercent >= 100
+    current.usedPercent >= 100 ||
+    current.resetsAt - now > FORECAST_HORIZON_MS
   ) {
     return null;
   }

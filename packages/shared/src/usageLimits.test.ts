@@ -264,7 +264,12 @@ describe("pace", () => {
     expect(paceOf(weekly(99, 504), now)).toBe("ahead");
   });
   it("forecasts from the spend of the last two hours, not the window average", () => {
-    const at = (usedPercent: number, minutesAgo: number, minutesLeft = 52) => ({
+    const at = (
+      usedPercent: number,
+      minutesAgo: number,
+      minutesLeft = 52,
+      windowDurationMins = 10_080,
+    ) => ({
       key: "claude",
       limits: {
         checkedAt: isoAt(now - minutesAgo * 60_000),
@@ -272,7 +277,7 @@ describe("pace", () => {
           {
             ...window,
             usedPercent,
-            windowDurationMins: 10_080,
+            windowDurationMins,
             resetsAt: isoAt(now + minutesLeft * 60_000),
           },
         ],
@@ -308,9 +313,12 @@ describe("pace", () => {
     expect(forecast(at(97, 20), at(99, 0))).toBe("measuring");
     expect(forecast(at(50, 600), at(99, 0))).toBe("measuring");
     expect(forecast(at(99, 120), at(60, 0))).toBe("measuring");
-    expect(forecast(at(10, 120, -60), at(20, 0, 5_000))).toBe("measuring");
+    expect(forecast(at(10, 120, -60), at(20, 0, 1_000))).toBe("measuring");
     // Opened an hour ago, so its spend so far is all recent.
-    expect(forecast(at(10, 0, 10_020))).toEqual(["short", 540, 0]);
+    expect(forecast(at(10, 0, 240, 300))).toEqual(["spare", 540, 50]);
+    // Two hours cannot speak for more than the day before a reset.
+    expect(forecast(at(50, 120, 1_440), at(60, 0, 1_440))).toEqual(["short", 480, 0]);
+    expect(forecast(at(50, 120, 1_441), at(60, 0, 1_441))).toBeNull();
     expect(forecast(at(91, 120), at(100, 0))).toBeNull();
     expect(forecast(at(91, 120, 0), at(99, 0, 0))).toBeNull();
   });
