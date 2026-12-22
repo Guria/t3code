@@ -610,16 +610,19 @@ const FORECAST_TONE: Record<
 
 function forecastHeadline(forecast: ReadyForecast, gt: ReturnType<typeof useGT>, m: M): string {
   if (forecast.outcome === "unclear") return gt`Too close to call`;
-  const minutes = Math.round(Math.abs(forecast.runtimeMs - forecast.untilResetMs) / 60_000);
-  const spare = forecast.outcome === "spare";
+  // Time past the reset does not exist, so spare allowance is stated as what the reset discards.
+  if (forecast.outcome === "spare") {
+    return gt`~${{ unused: Math.max(1, Math.round(forecast.unusedPercent)) }}% unused at reset`;
+  }
+  const minutes = Math.round((forecast.untilResetMs - forecast.runtimeMs) / 60_000);
   if (minutes < 60) {
-    return spare ? gt`~${{ minutes }} min to spare` : gt`~${{ minutes }} min short`;
+    return gt`~${{ minutes }} min short`;
   }
   const duration = formatDuration(minutes * 60_000, m);
-  return spare ? gt`~${{ duration }} to spare` : gt`~${{ duration }} short`;
+  return gt`~${{ duration }} short`;
 }
 
-/** Both bars share one time scale, so the longer one fills the width and the guide marks the reset. */
+/** Both bars end at the reset, which refills the allowance; only a shortfall leaves a gap. */
 function ForecastTrigger({
   account,
   window,
@@ -632,10 +635,8 @@ function ForecastTrigger({
   const gt = useGT();
   const m = useMessages();
   const { runtimeMs, untilResetMs, outcome } = forecast;
-  const scale = Math.max(runtimeMs, untilResetMs);
-  const resetAt = `${(untilResetMs / scale) * 100}%`;
-  const runtime = formatDuration(runtimeMs, m);
   const untilReset = formatDuration(untilResetMs, m);
+  const runtime = runtimeMs >= untilResetMs ? `${untilReset}+` : formatDuration(runtimeMs, m);
   const credits = account.limits.resetCredits?.availableCount ?? 0;
   const creditsLabel = credits
     ? gt`${plural(
@@ -675,22 +676,16 @@ function ForecastTrigger({
         <span className="col-start-1 row-start-1 text-foreground">{gt`Will last`}</span>
         <span
           className={cn("col-start-2 row-start-1 h-3 rounded-sm", FORECAST_TONE[outcome].bar)}
-          style={{ width: `${(runtimeMs / scale) * 100}%` }}
+          style={{ width: `${Math.min(1, runtimeMs / untilResetMs) * 100}%` }}
         />
         <span className="col-start-3 row-start-1 text-end font-medium text-foreground">
           {runtime}
         </span>
         <span className="col-start-1 row-start-2 text-muted-foreground">{gt`Until reset`}</span>
-        <span
-          className="col-start-2 row-start-2 h-3 rounded-sm bg-muted-foreground/40"
-          style={{ width: resetAt }}
-        />
+        <span className="col-start-2 row-start-2 h-3 rounded-sm bg-muted-foreground/40" />
         <span className="col-start-3 row-start-2 text-end text-muted-foreground">{untilReset}</span>
         <span className="pointer-events-none relative col-start-2 row-span-2 row-start-1 -my-1 self-stretch">
-          <span
-            className="absolute inset-y-0 -translate-x-1/2 border-l border-dashed border-foreground/70"
-            style={{ left: resetAt }}
-          />
+          <span className="absolute inset-y-0 end-0 border-e border-dashed border-foreground/70" />
         </span>
       </PopoverTrigger>
       <span className="flex items-center gap-2 text-2xs text-muted-foreground">
