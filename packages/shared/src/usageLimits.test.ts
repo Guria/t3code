@@ -20,6 +20,8 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  recordUsageReadings,
+  type UsageReadings,
   usageForecast,
   usageLimitDisplayPercent,
   withoutStalePaceClock,
@@ -261,31 +263,52 @@ describe("pace", () => {
     expect(paceOf(weekly(96, 60), now)).toBe("under");
     expect(paceOf(weekly(99, 504), now)).toBe("ahead");
   });
-  it("forecasts how long the rest lasts at the average spend since the reset", () => {
-    const forecast = (usedPercent: number, minutesLeft = 158, readMinutesAgo = 0) => {
-      const result = usageForecast(
-        {
-          ...window,
-          usedPercent,
-          windowDurationMins: 10_080,
-          resetsAt: isoAt(now + minutesLeft * 60_000),
-        },
-        isoAt(now - readMinutesAgo * 60_000),
-        now,
-      );
-      return result && [result.outcome, Math.round(result.runtimeMs / 60_000)];
+  it("forecasts from the spend of the last two hours, not the window average", () => {
+    const at = (usedPercent: number, minutesAgo: number, minutesLeft = 52) => ({
+      key: "claude",
+      limits: {
+        checkedAt: isoAt(now - minutesAgo * 60_000),
+        windows: [
+          {
+            ...window,
+            usedPercent,
+            windowDurationMins: 10_080,
+            resetsAt: isoAt(now + minutesLeft * 60_000),
+          },
+        ],
+      },
+    });
+    const forecast = (...reads: ReturnType<typeof at>[]) => {
+      let readings: UsageReadings = {};
+      for (const read of reads) {
+        readings = recordUsageReadings(readings, [read], Date.parse(read.limits.checkedAt));
+      }
+      const last = reads.at(-1)!;
+      const result = usageForecast(last, last.limits.windows[0]!, readings, now);
+      return result?.status === "forecast"
+        ? [result.outcome, Math.round(result.runtimeMs / 60_000)]
+        : (result?.status ?? null);
     };
-    expect(forecast(98)).toEqual(["spare", 202]);
-    expect(forecast(98.5)).toEqual(["even", 151]);
-    expect(forecast(99)).toEqual(["short", 100]);
+    // The week averaged 1h 40m per percent; at the recent spend 1% is gone long before the reset.
+    expect(forecast(at(91, 120), at(95, 60), at(99, 0))).toEqual(["short", 15]);
+    expect(forecast(at(98, 120), at(99, 0))).toEqual(["spare", 120]);
+    // One point either way changes the answer.
+    expect(forecast(at(97, 120), at(99, 0))).toEqual(["unclear", 60]);
     // Spend read ten minutes ago has been running down since.
-    expect(forecast(98, 158, 10)).toEqual(["spare", 192]);
-    // Nothing spent, all spent, just reset, ended, or read too long ago.
-    expect(forecast(0)).toBeNull();
-    expect(forecast(100)).toBeNull();
-    expect(forecast(6, 10_000)).toBeNull();
-    expect(forecast(98, 0)).toBeNull();
-    expect(forecast(50, 5_000, 720)).toBeNull();
+    expect(forecast(at(91, 130), at(99, 10))).toEqual(["short", 5]);
+    // Spend from before the two hours does not count.
+    expect(forecast(at(50, 145), at(91, 120), at(99, 0))).toEqual(["short", 15]);
+    expect(forecast(at(99, 120), at(99, 0))).toBe("idle");
+    // No history, too little of it, a gap in it, or readings from before a reset credit or reset.
+    expect(forecast(at(99, 0))).toBe("measuring");
+    expect(forecast(at(97, 20), at(99, 0))).toBe("measuring");
+    expect(forecast(at(50, 600), at(99, 0))).toBe("measuring");
+    expect(forecast(at(99, 120), at(60, 0))).toBe("measuring");
+    expect(forecast(at(10, 120, -60), at(20, 0, 5_000))).toBe("measuring");
+    // Opened an hour ago, so its spend so far is all recent.
+    expect(forecast(at(10, 0, 10_020))).toEqual(["short", 540]);
+    expect(forecast(at(91, 120), at(100, 0))).toBeNull();
+    expect(forecast(at(91, 120, 0), at(99, 0, 0))).toBeNull();
   });
   it("gives no pace for an ended, impossible or stale window", () => {
     const resetsIn = (minutes: number) => ({

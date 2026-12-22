@@ -1093,40 +1093,133 @@ function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
   return "on";
 }
 
-export interface UsageForecast {
-  /** How long the rest lasts at the average spend since the window opened. */
-  readonly runtimeMs: number;
-  readonly untilResetMs: number;
-  readonly outcome: "spare" | "short" | "even";
-  /** Spend that uses the rest exactly by the reset, in percent of the allowance per hour. */
-  readonly evenPercentPerHour: number;
+/** One observed spend of a window. Providers report no history, so clients keep their own. */
+export interface UsageReading {
+  readonly at: number;
+  readonly usedPercent: number;
+  readonly resetsAt: number;
+}
+export type UsageReadings = Readonly<Record<string, readonly UsageReading[]>>;
+
+const RECENT_USE_MS = 120 * MINUTE;
+const MIN_RECENT_USE_MS = 30 * MINUTE;
+/** Slack past two hours, so one missed refresh does not leave the span without a start. */
+const KEEP_READINGS_MS = 150 * MINUTE;
+const READING_INTERVAL_MS = 4 * MINUTE;
+const RESET_JITTER_MS = 10 * MINUTE;
+
+const usageReadingsKey = (accountKey: string, windowId: string) => `${accountKey}\n${windowId}`;
+
+/** A moved reset or spend that fell by more than rounding means another window or account. */
+const precedes = (earlier: UsageReading, later: UsageReading) =>
+  earlier.at < later.at &&
+  later.at - earlier.at <= KEEP_READINGS_MS &&
+  Math.abs(earlier.resetsAt - later.resetsAt) <= RESET_JITTER_MS &&
+  later.usedPercent >= earlier.usedPercent - 1;
+
+function readingOf(window: ServerProviderUsageWindow, at: number): UsageReading | null {
+  const resetsAt = resetMillis(window);
+  return resetsAt === null || !Number.isFinite(at)
+    ? null
+    : { at, usedPercent: window.usedPercent, resetsAt };
 }
 
-/** Null when the window has no pace, or too little time or spend passed for a usable average. */
+/** Returns the same object when nothing is due, so callers can skip the write. */
+export function recordUsageReadings(
+  readings: UsageReadings,
+  accounts: readonly Pick<LimitAccount, "key" | "limits">[],
+  now: number,
+): UsageReadings {
+  const next: Record<string, readonly UsageReading[]> = {};
+  let changed = false;
+  for (const [key, history] of Object.entries(readings)) {
+    if (now - (history.at(-1)?.at ?? 0) <= KEEP_READINGS_MS) next[key] = history;
+    else changed = true;
+  }
+  for (const { key: accountKey, limits } of accounts) {
+    for (const window of limits.windows) {
+      const reading = readingOf(window, Date.parse(limits.checkedAt));
+      if (reading === null || now - reading.at > KEEP_READINGS_MS) continue;
+      const key = usageReadingsKey(accountKey, window.id);
+      const history = next[key] ?? [];
+      const last = history.at(-1);
+      if (last && reading.at <= last.at) continue;
+      const kept = history.filter((earlier) => precedes(earlier, reading));
+      const previous = kept.at(-1);
+      if (previous && reading.at - previous.at < READING_INTERVAL_MS) continue;
+      next[key] = [...kept, reading];
+      changed = true;
+    }
+  }
+  return changed ? next : readings;
+}
+
+export type UsageForecast =
+  /** Too few readings of this window yet. */
+  | { readonly status: "measuring" }
+  /** Spend moved by less than the one point that whole-percent readings can show. */
+  | { readonly status: "idle"; readonly spanMs: number }
+  | {
+      readonly status: "forecast";
+      /** How long the rest lasts at the spend of the last two hours. */
+      readonly runtimeMs: number;
+      readonly untilResetMs: number;
+      readonly outcome: "spare" | "short" | "unclear";
+      readonly spanMs: number;
+      readonly spentPercent: number;
+      /** Spend that uses the rest exactly by the reset, in percent of the allowance per hour. */
+      readonly evenPercentPerHour: number;
+    };
+
+/** Null when the window has no running clock, is spent, or was read too long ago. */
 export function usageForecast(
+  account: Pick<LimitAccount, "key" | "limits">,
   reported: ServerProviderUsageWindow,
-  checkedAt: string,
+  readings: UsageReadings,
   now: number,
 ): UsageForecast | null {
+  const { checkedAt } = account.limits;
   const window = withoutStalePaceClock(reported, checkedAt, now);
-  const resetsAt = resetMillis(window);
-  // The spend was true when it was read, so average it over the time until then.
-  const readAt = Math.min(now, Date.parse(checkedAt));
-  const elapsed = elapsedShare(window, readAt);
-  if (resetsAt === null || window.windowDurationMins === undefined || elapsed === null) return null;
-  const used = window.usedPercent;
-  if (elapsed < 0.05 || used < 5 || used >= 100 || resetsAt <= now) return null;
-  const elapsedMs = elapsed * window.windowDurationMins * MINUTE;
-  const untilResetMs = resetsAt - now;
-  const runtimeMs = Math.max(0, ((100 - used) / used) * elapsedMs - (now - readAt));
-  const gap = runtimeMs - untilResetMs;
-  // Whole-percent readings cannot support a closer call than a tenth of the time left.
-  const even = Math.abs(gap) < Math.max(MINUTE, untilResetMs * 0.1);
+  const current = readingOf(window, Math.min(now, Date.parse(checkedAt)));
+  if (
+    current === null ||
+    window.windowDurationMins === undefined ||
+    elapsedShare(window, now) === null ||
+    current.usedPercent >= 100
+  ) {
+    return null;
+  }
+  const history = (readings[usageReadingsKey(account.key, window.id)] ?? []).filter((earlier) =>
+    precedes(earlier, current),
+  );
+  const openedAt = current.resetsAt - window.windowDurationMins * MINUTE;
+  // A window that opened within the span started from nothing, which needs no reading.
+  const start =
+    current.at - openedAt <= RECENT_USE_MS
+      ? { at: openedAt, usedPercent: 0 }
+      : (history.findLast((earlier) => current.at - earlier.at >= RECENT_USE_MS) ?? history[0]);
+  if (!start || current.at - start.at < MIN_RECENT_USE_MS) return { status: "measuring" };
+  const spanMs = current.at - start.at;
+  const spentPercent = current.usedPercent - start.usedPercent;
+  if (spentPercent < 1) return { status: "idle", spanMs };
+  const left = 100 - current.usedPercent;
+  const untilResetMs = current.resetsAt - now;
+  const runtimeAt = (spent: number) => Math.max(0, (left / spent) * spanMs - (now - current.at));
+  // Rounded readings can misstate the spend by half a point, so a verdict must hold either way.
+  const outcome =
+    runtimeAt(spentPercent + 0.5) > untilResetMs
+      ? "spare"
+      : runtimeAt(spentPercent - 0.5) < untilResetMs
+        ? "short"
+        : "unclear";
   return {
-    runtimeMs,
+    status: "forecast",
+    runtimeMs: runtimeAt(spentPercent),
     untilResetMs,
-    outcome: even ? "even" : gap > 0 ? "spare" : "short",
-    evenPercentPerHour: (100 - used) / (untilResetMs / (60 * MINUTE)),
+    outcome,
+    spanMs,
+    spentPercent,
+    evenPercentPerHour: left / (untilResetMs / (60 * MINUTE)),
   };
 }
 

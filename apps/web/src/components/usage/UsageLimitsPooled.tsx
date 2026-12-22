@@ -12,7 +12,6 @@ import {
   paceRemainingPercent,
   remainingPercent,
   type UsageForecast,
-  usageForecast,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
@@ -39,6 +38,7 @@ import {
   resolveProviderInstanceInitials,
   sortProviderInstanceEntries,
 } from "../../providerInstances";
+import { useUsageForecast } from "../../usageReadings";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -185,7 +185,7 @@ function SegmentPopover({
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
-  const forecast = usageForecast(window, account.limits.checkedAt, now);
+  const forecast = useUsageForecast(account, window, now);
   const locale = useFormattingLocale();
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
@@ -260,7 +260,7 @@ function SegmentPopover({
           </Row>
         ) : null}
       </dl>
-      {forecast ? (
+      {forecast?.status === "forecast" ? (
         <p className="border-t border-border/60 pt-2.5 text-muted-foreground">
           {gt`To use it all by the reset, spend about ${{
             rate: forecast.evenPercentPerHour.toLocaleString(locale, {
@@ -369,7 +369,7 @@ function PoolSegment({
   readonly now: number;
   readonly index: number;
   readonly showAccountName: boolean;
-  readonly forecast: UsageForecast | null;
+  readonly forecast: ReadyForecast | null;
 }) {
   return account.redeem ? (
     <RedeemableSegment account={account} redeemAt={account.redeem} {...props} />
@@ -381,7 +381,7 @@ function PoolSegment({
 function WindowTrigger({
   forecast,
   ...props
-}: Parameters<typeof SegmentTriggers>[0] & { readonly forecast: UsageForecast | null }) {
+}: Parameters<typeof SegmentTriggers>[0] & { readonly forecast: ReadyForecast | null }) {
   return forecast ? (
     <ForecastTrigger forecast={forecast} {...props} />
   ) : (
@@ -597,17 +597,19 @@ function SegmentTriggers({
   );
 }
 
+type ReadyForecast = Extract<UsageForecast, { status: "forecast" }>;
+
 const FORECAST_TONE: Record<
-  UsageForecast["outcome"],
+  ReadyForecast["outcome"],
   { readonly text: string; readonly bar: string }
 > = {
   spare: { text: "text-success-foreground", bar: "bg-success" },
   short: { text: "text-warning-foreground", bar: "bg-warning" },
-  even: { text: "text-foreground", bar: "bg-foreground/60" },
+  unclear: { text: "text-foreground", bar: "bg-foreground/60" },
 };
 
-function forecastHeadline(forecast: UsageForecast, gt: ReturnType<typeof useGT>, m: M): string {
-  if (forecast.outcome === "even") return gt`On pace to use it all`;
+function forecastHeadline(forecast: ReadyForecast, gt: ReturnType<typeof useGT>, m: M): string {
+  if (forecast.outcome === "unclear") return gt`Too close to call`;
   const minutes = Math.round(Math.abs(forecast.runtimeMs - forecast.untilResetMs) / 60_000);
   const spare = forecast.outcome === "spare";
   if (minutes < 60) {
@@ -617,13 +619,6 @@ function forecastHeadline(forecast: UsageForecast, gt: ReturnType<typeof useGT>,
   return spare ? gt`~${{ duration }} to spare` : gt`~${{ duration }} short`;
 }
 
-const FORECAST_BASIS: Record<LimitPoolWindow["kind"], string> = {
-  session: msg("Estimate based on average use since the session reset."),
-  weekly: msg("Estimate based on average use since the weekly reset."),
-  monthly: msg("Estimate based on average use since the monthly reset."),
-  other: msg("Estimate based on average use since the last reset."),
-};
-
 /** Both bars share one time scale, so the longer one fills the width and the guide marks the reset. */
 function ForecastTrigger({
   account,
@@ -631,7 +626,7 @@ function ForecastTrigger({
   reset,
   redeem,
   forecast,
-}: SegmentPayload & { readonly forecast: UsageForecast }) {
+}: SegmentPayload & { readonly forecast: ReadyForecast }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const popover = use(SegmentPopoverContext) ?? undefined;
   const gt = useGT();
@@ -699,7 +694,9 @@ function ForecastTrigger({
         </span>
       </PopoverTrigger>
       <span className="flex items-center gap-2 text-2xs text-muted-foreground">
-        {m(FORECAST_BASIS[window.kind])}
+        {gt`Based on the last ${{ duration: formatDuration(forecast.spanMs, m) }}: ${{
+          spent: Math.round(forecast.spentPercent),
+        }}% used.`}
         {credits ? (
           <span
             aria-hidden
@@ -788,7 +785,7 @@ function PoolBar({
   now,
   forecast,
 }: {
-  readonly forecast: UsageForecast | null;
+  readonly forecast: ReadyForecast | null;
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
@@ -888,7 +885,8 @@ function PoolWindowCard({
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   // Accounts in a pool reset at different times, so only a lone account has one clock to forecast.
   const only = pool.columns.length === 1 ? pool.members[0] : undefined;
-  const forecast = only ? usageForecast(only.window, only.account.limits.checkedAt, now) : null;
+  const outlook = useUsageForecast(only?.account, only?.window, now);
+  const forecast = outlook?.status === "forecast" ? outlook : null;
   return (
     <div
       className={cn(
@@ -916,6 +914,15 @@ function PoolWindowCard({
           </span>
         </span>
         {forecast ? null : <PaceSignal pool={pool} showUsed={showUsed} />}
+        {outlook?.status === "measuring" ? (
+          <span className="text-xs text-muted-foreground">
+            {gt`An estimate needs 30 min of readings.`}
+          </span>
+        ) : outlook?.status === "idle" ? (
+          <span className="text-xs text-muted-foreground">
+            {gt`Less than 1% used in the last ${{ duration: formatDuration(outlook.spanMs, m) }}.`}
+          </span>
+        ) : null}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
