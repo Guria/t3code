@@ -286,18 +286,22 @@ describe("pace", () => {
       const last = reads.at(-1)!;
       const result = usageForecast(last, last.limits.windows[0]!, readings, now);
       return result?.status === "forecast"
-        ? [result.outcome, Math.round(result.runtimeMs / 60_000)]
+        ? [
+            result.outcome,
+            Math.round(result.runtimeMs / 60_000),
+            Math.round(result.unusedPercent * 10) / 10,
+          ]
         : (result?.status ?? null);
     };
     // The week averaged 1h 40m per percent; at the recent spend 1% is gone long before the reset.
-    expect(forecast(at(91, 120), at(95, 60), at(99, 0))).toEqual(["short", 15]);
-    expect(forecast(at(98, 120), at(99, 0))).toEqual(["spare", 120]);
+    expect(forecast(at(91, 120), at(95, 60), at(99, 0))).toEqual(["short", 15, 0]);
+    expect(forecast(at(98, 120), at(99, 0))).toEqual(["spare", 120, 0.6]);
     // One point either way changes the answer.
-    expect(forecast(at(97, 120), at(99, 0))).toEqual(["unclear", 60]);
+    expect(forecast(at(97, 120), at(99, 0))).toEqual(["unclear", 60, 0.1]);
     // Spend read ten minutes ago has been running down since.
-    expect(forecast(at(91, 130), at(99, 10))).toEqual(["short", 5]);
+    expect(forecast(at(91, 130), at(99, 10))).toEqual(["short", 5, 0]);
     // Spend from before the two hours does not count.
-    expect(forecast(at(50, 145), at(91, 120), at(99, 0))).toEqual(["short", 15]);
+    expect(forecast(at(50, 145), at(91, 120), at(99, 0))).toEqual(["short", 15, 0]);
     expect(forecast(at(99, 120), at(99, 0))).toBe("idle");
     // No history, too little of it, a gap in it, or readings from before a reset credit or reset.
     expect(forecast(at(99, 0))).toBe("measuring");
@@ -306,7 +310,7 @@ describe("pace", () => {
     expect(forecast(at(99, 120), at(60, 0))).toBe("measuring");
     expect(forecast(at(10, 120, -60), at(20, 0, 5_000))).toBe("measuring");
     // Opened an hour ago, so its spend so far is all recent.
-    expect(forecast(at(10, 0, 10_020))).toEqual(["short", 540]);
+    expect(forecast(at(10, 0, 10_020))).toEqual(["short", 540, 0]);
     expect(forecast(at(91, 120), at(100, 0))).toBeNull();
     expect(forecast(at(91, 120, 0), at(99, 0, 0))).toBeNull();
   });
