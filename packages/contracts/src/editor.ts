@@ -24,7 +24,8 @@ export const EDITORS = [
     launchStyle: "goto",
     remoteScheme: "cursor",
   },
-  { id: "trae", label: "Trae", commands: ["trae"], launchStyle: "goto" },
+  // Installed servers know no Winc entry, so a `trae` command on PATH starts Winc instead.
+  { id: "trae", label: "Winc", commands: ["trae"], launchStyle: "goto" },
   { id: "kiro", label: "Kiro", commands: ["kiro"], baseArgs: ["ide"], launchStyle: "goto" },
   {
     id: "vscode",

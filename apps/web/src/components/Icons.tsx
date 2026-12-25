@@ -150,17 +150,14 @@ export const CursorIcon: Icon = ({ className, ...props }) => (
   </svg>
 );
 
-export const TraeIcon: Icon = (props) => (
-  <svg {...props} viewBox="0 0 24 24" fill="currentColor">
-    {}
-    <rect x="1" y="4" width="3" height="14" />
-    <rect x="4" y="18" width="18" height="3" />
-    {}
-    <rect x="4" y="4" width="18" height="3" />
-    <rect x="19" y="7" width="3" height="11" />
-    {}
-    <path d="M11 10L13 12L11 14L9 12Z" />
-    <path d="M16 10L18 12L16 14L14 12Z" />
+export const WincIcon: Icon = (props) => (
+  <svg {...props} viewBox="0 0 24 24" fill="none">
+    <rect width="24" height="24" rx="5.5" fill="#111113" />
+    <g strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 15.2 12 9.6" stroke="#A9ABB5" />
+      <path d="M16.4 15.2 19 10.2" stroke="#5B86F7" />
+      <path d="M5 9.8 7.6 15.2H9M12 9.6 14.8 15.2H16.2" stroke="#F4F4F7" />
+    </g>
   </svg>
 );
 

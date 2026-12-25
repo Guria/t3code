@@ -10,10 +10,10 @@ import {
   FinderIcon,
   type Icon,
   KiroIcon,
-  TraeIcon,
   VisualStudioCode,
   VisualStudioCodeInsiders,
   VSCodium,
+  WincIcon,
   Zed,
 } from "./Icons";
 import {
@@ -46,7 +46,7 @@ export function editorIconOptions(platform: string): ReadonlyArray<EditorIconOpt
       kind: "brand",
     },
     {
-      Icon: TraeIcon,
+      Icon: WincIcon,
       value: "trae",
       kind: "brand",
     },
