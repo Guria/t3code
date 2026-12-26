@@ -343,3 +343,17 @@ describe("thread pop-out windows", () => {
     });
   });
 });
+
+it("opens a remote folder in the viewer's Winc from the picker and shortcut", async () => {
+  await using fixture = await setup();
+  state.remote = { mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } };
+  state.clientEditors = ["trae"];
+  await fixture.renderPicker();
+  await fixture.click(fixture.primaryButton());
+  await fixture.pressOpenFavorite();
+  expect(state.openUrl.mock.calls).toEqual([
+    ["ssh://sol/work/project"],
+    ["ssh://sol/work/project"],
+  ]);
+  expect(state.run).not.toHaveBeenCalled();
+});

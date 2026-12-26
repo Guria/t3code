@@ -146,6 +146,15 @@ describe("remoteFallbackEditors", () => {
 });
 
 describe("buildRemoteOpenUrl", () => {
+  it("uses a Winc SSH folder or a positioned file without a desktop URL handler", () => {
+    const input = { editor: "trae", host: "sol", absolutePath: "/work/a #%" } as const;
+    expect(buildRemoteOpenUrl(input)).toBe("ssh://sol/work/a%20%23%25");
+    expect(buildRemoteOpenUrl({ ...input, username: "dev", isFile: true })).toBe(
+      "ssh://dev@sol/work/a%20%23%25:1:1",
+    );
+    expect(buildRemoteOpenUrl({ ...input, host: "-bad" })).toBeUndefined();
+    expect(buildRemoteOpenUrl({ ...input, absolutePath: "relative" })).toBeUndefined();
+  });
   it("adds a file position only for confirmed VS Code-family file targets", () => {
     const targets = [
       ["vscode", true, "vscode://vscode-remote/ssh-remote+sol/tmp/my%20file.md:1:1"],

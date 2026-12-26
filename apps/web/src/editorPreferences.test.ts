@@ -9,6 +9,8 @@ import { assert, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),
+  remote: vi.fn(),
+  launch: vi.fn(),
   run: vi.fn(),
   getPreference: vi.fn(),
   setPreference: vi.fn(),
@@ -19,6 +21,10 @@ vi.mock("gt-react", async (importOriginal) => {
   return { ...gt, useMessages: () => gt.mSource };
 });
 vi.mock("react", () => ({ useCallback: (callback: unknown) => callback }));
+vi.mock("./remoteOpen", () => ({
+  readRemoteWincFile: state.remote,
+  openRemoteEditorUrl: state.launch,
+}));
 vi.mock("./state/shell", () => ({ shellEnvironment: { openInEditor: "openInEditor" } }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.run }));
 vi.mock("./state/session", () => ({
@@ -38,6 +44,8 @@ const secondary = EnvironmentId.make("secondary");
 
 beforeEach(() => {
   state.allowed.clear();
+  state.remote.mockReset().mockReturnValue(null);
+  state.launch.mockReset().mockResolvedValue(true);
   state.run.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.getPreference.mockReset().mockReturnValue(null);
   state.setPreference.mockReset();
@@ -92,3 +100,17 @@ it("opens a saved Devin preference", async () => {
     input: { cwd: "/work", editor: "devin" },
   });
 });
+
+it.each(["file:///work/a%20b.md#L5C3", "/work/a b.md:5:3"])(
+  "opens a remote Winc link on the viewer for %s",
+  async (path) => {
+    state.allowed.add(secondary);
+    state.getPreference.mockReturnValue("trae");
+    state.remote.mockReturnValue("ssh://sol/work/a%20b.md:5:3");
+    const open = useOpenInPreferredEditor(secondary, ["vscode"]);
+    expect(await open(path)).toMatchObject({ _tag: "Success", value: "trae" });
+    expect(state.remote).toHaveBeenCalledWith(secondary, "/work/a b.md", 5, 3);
+    expect(state.launch).toHaveBeenCalledWith("ssh://sol/work/a%20b.md:5:3");
+    expect(state.run).not.toHaveBeenCalled();
+  },
+);

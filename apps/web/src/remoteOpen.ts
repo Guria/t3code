@@ -3,8 +3,11 @@ import {
   type ConnectionRoute,
   type ConnectionTarget,
 } from "@t3tools/client-runtime/connection";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  buildRemoteOpenUrl,
   REMOTE_CAPABLE_EDITOR_IDS,
   type EditorId,
   type RemoteOpenTarget,
@@ -19,7 +22,10 @@ import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { environmentPresentations } from "~/state/presentation";
-import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { hostEnvironmentIdAtom, localEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { shellEnvironment } from "~/state/shell";
 
 export interface RemoteOpenHost {
   readonly kind: "ssh-alias" | RemoteOpenTarget["kind"];
@@ -183,11 +189,49 @@ const remoteCapableEditorsAtom = Atom.make((get): ReadonlyArray<EditorId> => {
 }).pipe(Atom.keepAlive, Atom.withLabel("remote-capable-editors"));
 
 export function useRemoteCapableEditors(): ReadonlyArray<EditorId> {
-  return useAtomValue(remoteCapableEditorsAtom);
+  const editors = useAtomValue(remoteCapableEditorsAtom);
+  const local = useAtomValue(wincEnvironmentAtom);
+  const allowed = useEnvironmentScope(local, AuthOrchestrationOperateScope);
+  return local && allowed ? [...editors, "trae"] : editors;
+}
+
+// The installed desktop only probes editors with registered remote URL schemes.
+const wincEnvironmentAtom = Atom.make((get) => {
+  if (typeof window === "undefined" || !window.desktopBridge) return null;
+  const local = get(localEnvironmentIdAtom);
+  return local &&
+    get(environmentPresentations.presentationAtom(local))?.serverConfig?.availableEditors.includes(
+      "trae",
+    )
+    ? local
+    : null;
+});
+
+export function readRemoteWincFile(
+  environmentId: EnvironmentId,
+  path: string,
+  line = 1,
+  column = 1,
+) {
+  const local = appAtomRegistry.get(wincEnvironmentAtom);
+  if (!local || local === environmentId) return null;
+  const remote = appAtomRegistry.get(remoteOpenResolutionAtom(environmentId)).state;
+  if (remote.mode !== "remote-links") return null;
+  const url = buildRemoteOpenUrl({ editor: "trae", ...remote.host, absolutePath: path });
+  return url ? `${url}:${line}:${column}` : null;
 }
 
 /** Resolves false when the desktop refuses the URL, including unsupported editor schemes. */
 export async function openRemoteEditorUrl(url: string): Promise<boolean> {
+  if (url.startsWith("ssh://")) {
+    const local = appAtomRegistry.get(wincEnvironmentAtom);
+    if (!local || !readEnvironmentScope(local, AuthOrchestrationOperateScope)) return false;
+    const result = await runAtomCommand(appAtomRegistry, shellEnvironment.openInEditor, {
+      environmentId: local,
+      input: { editor: "trae", cwd: url, position: {} },
+    });
+    return result._tag === "Success";
+  }
   const bridge = window.desktopBridge;
   if (bridge !== undefined) {
     try {
