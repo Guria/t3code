@@ -17,6 +17,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages, msg } from "gt-react";
 import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "./hooks/useLocalStorage";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
+import { openRemoteEditorUrl, readRemoteWincFile } from "./remoteOpen";
 import { shellEnvironment } from "./state/shell";
 import { useAtomCommand } from "./state/use-atom-command";
 import { readEnvironmentScope } from "./state/session";
@@ -132,9 +133,21 @@ export function useOpenInPreferredEditor(
         ),
       );
     }
-    const editor = resolveAndPersistPreferredEditor(availableEditors);
-    if (!editor) {
-      return AsyncResult.failure(
+    const uri = /^file:\/\//iu.test(targetPath) ? parseFileUrlHref(targetPath) : null;
+    const { line, column } = uri ? splitFilePathPosition("", uri.hash) : {};
+    const file = uri
+      ? { path: safeDecodeURIComponent(uri.path), line, column }
+      : options?.exactPath
+        ? { path: targetPath }
+        : splitFilePathPosition(targetPath);
+    const remoteWinc = readRemoteWincFile(environmentId, file.path, file.line, file.column);
+    const editor = resolveAndPersistPreferredEditor(
+      remoteWinc && !availableEditors.includes("trae")
+        ? [...availableEditors, "trae"]
+        : availableEditors,
+    );
+    const unavailable = (): AtomCommandResult<EditorId, PreferredEditorUnavailableError> =>
+      AsyncResult.failure(
         Cause.fail(
           new PreferredEditorUnavailableError({
             environmentId,
@@ -143,9 +156,10 @@ export function useOpenInPreferredEditor(
           }),
         ),
       );
+    if (!editor) return unavailable();
+    if (editor === "trae" && remoteWinc) {
+      return (await openRemoteEditorUrl(remoteWinc)) ? AsyncResult.success(editor) : unavailable();
     }
-    const uri = /^file:\/\//iu.test(targetPath) ? parseFileUrlHref(targetPath) : null;
-    const { line, column } = uri ? splitFilePathPosition("", uri.hash) : {};
     const result = await openInEditor({
       environmentId,
       input: {
