@@ -206,6 +206,18 @@ export const buildRemoteOpenUrl = (input: {
   readonly absolutePath: string;
   readonly isFile?: boolean;
 }): string | undefined => {
+  // Winc accepts SSH targets on its command line only. Never send these to openExternal.
+  if (input.editor === "trae") {
+    if (
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(input.host) ||
+      (input.username !== undefined && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(input.username)) ||
+      !input.absolutePath.startsWith("/")
+    )
+      return undefined;
+    const destination = input.username ? `${input.username}@${input.host}` : input.host;
+    const path = input.absolutePath.split("/").map(encodeURIComponent).join("/");
+    return `ssh://${destination}${path}${input.isFile ? ":1:1" : ""}`;
+  }
   const scheme = remoteSchemeForEditor(input.editor);
   if (scheme === undefined) {
     return undefined;

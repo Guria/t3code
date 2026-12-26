@@ -12,6 +12,7 @@ import type { RemoteOpenState } from "../../remoteOpen";
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),
+  clientEditors: ["vscode"] as readonly EditorId[],
   remote: { mode: "local-exec" } as RemoteOpenState,
   run: vi.fn(),
   openUrl: vi.fn(),
@@ -73,7 +74,7 @@ vi.mock(import("../../editorPreferences"), async (importOriginal) => {
 vi.mock(import("../../remoteOpen"), async (importOriginal) => ({
   ...(await importOriginal()),
   useRemoteOpenState: () => state.remote,
-  useRemoteCapableEditors: () => editors,
+  useRemoteCapableEditors: () => state.clientEditors,
   useRemoteOpenHint: () => [false, state.markHintSeen] as const,
   openRemoteEditorUrl: state.openUrl,
 }));
@@ -91,6 +92,7 @@ const editors: readonly EditorId[] = ["vscode"];
 
 async function setup() {
   state.allowed.clear();
+  state.clientEditors = editors;
   state.remote = { mode: "local-exec" };
   state.run.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.openUrl.mockReset().mockResolvedValue(true);
@@ -328,4 +330,18 @@ describe("thread pop-out windows", () => {
       input: { cwd: "/work/main-project", editor: "vscode", position: {} },
     });
   });
+});
+
+it("opens a remote folder in the viewer's Winc from the picker and shortcut", async () => {
+  await using fixture = await setup();
+  state.remote = { mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } };
+  state.clientEditors = ["trae"];
+  await fixture.renderPicker();
+  await fixture.click(fixture.primaryButton());
+  await fixture.pressOpenFavorite();
+  expect(state.openUrl.mock.calls).toEqual([
+    ["ssh://sol/work/project"],
+    ["ssh://sol/work/project"],
+  ]);
+  expect(state.run).not.toHaveBeenCalled();
 });
